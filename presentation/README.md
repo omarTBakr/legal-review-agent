@@ -1,7 +1,7 @@
 # Presentation: the overall flow
 
-Three slides for a LinkedIn carousel (1080×1350, the 4:5 portrait format), in the
-logo's indigo and yellow, following the project from uploading a PDF to chatting
+Three slides for a LinkedIn carousel (1080×1350, the 4:5 portrait format), on a white
+background in the logo's indigo and yellow, following the project from uploading a PDF to chatting
 with the model about its risks.
 
 | File | What it is |

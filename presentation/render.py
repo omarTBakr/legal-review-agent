@@ -8,8 +8,8 @@ HERE = pathlib.Path(__file__).parent
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome", headless=True)
-    # dark, because the logo mark follows the colour scheme and these slides are dark
-    page = browser.new_context(viewport={"width": 1080, "height": 1350}, color_scheme="dark").new_page()
+    # light, because the logo mark follows the colour scheme and these slides are white
+    page = browser.new_context(viewport={"width": 1080, "height": 1350}, color_scheme="light").new_page()
     page.goto(f"file://{HERE}/slides.html")
     page.wait_for_timeout(2500)  # the web fonts
 
