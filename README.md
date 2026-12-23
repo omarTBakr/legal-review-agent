@@ -1,8 +1,12 @@
 <p align="center">
-  <img src="images/logo/logo-animated.svg" alt="LegalReview logo" width="460">
+  <img src="images/logo/icon.svg" alt="Legal Review Agent icon: a contract with eyes, a highlighted clause and a check" width="128" height="128">
 </p>
 
-# Legal Review Agent
+<h1 align="center">Legal Review Agent</h1>
+
+<p align="center">
+  Contract risk review with a human in the loop
+</p>
 
 Upload contracts and get the legal risks in each one, worst first, with the passage each risk rests on. Plain code
 checks every quote against the document, and when the model needs a fact only you know, the review pauses and asks.
