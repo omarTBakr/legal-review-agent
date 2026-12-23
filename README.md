@@ -306,7 +306,7 @@ curl -s "$API/projects/$project/compare?base=$task&against=$round2" -H "X-API-Ke
 | --- | --- |
 | Upload | `%PDF-` magic bytes, per-file and per-request size limits, all-or-nothing storage |
 | Every route | `X-API-Key` (`utils/auth.py`); `/health` and the UI stay open |
-| Model replies | `LegalAdvice.from_model` — a bad *reply* is retried, a bad *risk* is dropped and counted |
+| Model replies | `LegalAdvice.from_model` — a malformed reply, or one malformed risk in it, fails the whole reply and the model is asked again |
 | Every quote | `utils/evidence.py` checks it against the page; unverified quotes are flagged everywhere they appear |
 | Workflow changes | `tests/test_workflow_replay.py` replays captured histories, so a change cannot break a review already in flight |
 | Prompt changes | `evaluation/` — the fixture suite on every change, CUAD periodically |
@@ -800,7 +800,7 @@ cp .env.example .env
 | `VOICE_SERVICE_URL` | Where the voice service listens (default `http://127.0.0.1:8100`) |
 | `VOICE_TIMEOUT_SECONDS` | Timeout for a transcription or a synthesis (default `120`) |
 | `ASR_PROVIDER`, `TTS_PROVIDER` | Which implementations the voice factories return (default `voice_service`) |
-| `TTS_VOICE` | Which voice reads the answers (default `af_msa`) |
+| `TTS_VOICE` | Which voice reads the answers (default `Ryan`) |
 | `TTS_LANGUAGE` | Language hint for both halves (default `English`) |
 | `CHAT_CONTEXT_CHARACTERS` | How much document text one answer may be given (default `12000`) |
 | `STORE_AUDIO` | Keep the recordings in the bucket beside the thread (default `true`) |
