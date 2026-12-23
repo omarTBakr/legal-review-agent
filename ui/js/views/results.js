@@ -4,6 +4,7 @@ import { fetchAnnotated } from "../api.js";
 import { copyButton, downloadBlob, el, setBusy, showInlineError } from "../dom.js";
 import { displayName } from "../format.js";
 import { DECISION_LABELS, severityRank } from "../labels.js";
+import { severityFilter } from "./severity.js";
 
 /**
  * A button that saves the contract with its risks highlighted.
@@ -69,6 +70,25 @@ function riskEvidence(risk) {
 export function resultCard(doc, taskId = "", projectId = "") {
   const risks = [...(doc.key_risks || [])].sort((a, b) => severityRank(a.severity) - severityRank(b.severity));
 
+  const list = el(
+    "ol",
+    { class: "risks" },
+    risks.map((risk) =>
+      el(
+        "li",
+        { class: "risk", "data-severity": risk.severity },
+        el("span", { class: `severity severity-${risk.severity}` }, risk.severity),
+        el(
+          "div",
+          {},
+          el("p", {}, risk.description),
+          risk.location ? el("p", { class: "muted small" }, risk.location) : null,
+          riskEvidence(risk),
+        ),
+      ),
+    ),
+  );
+
   return el(
     "article",
     { class: `panel result-card${doc.needs_attention ? " needs-attention" : ""}` },
@@ -87,26 +107,8 @@ export function resultCard(doc, taskId = "", projectId = "") {
       : null,
     el("p", { class: "summary" }, doc.summary),
     el("h4", {}, risks.length ? `Key risks (${risks.length})` : "No key risks flagged"),
-    risks.length
-      ? el(
-          "ol",
-          { class: "risks" },
-          risks.map((risk) =>
-            el(
-              "li",
-              { class: "risk" },
-              el("span", { class: `severity severity-${risk.severity}` }, risk.severity),
-              el(
-                "div",
-                {},
-                el("p", {}, risk.description),
-                risk.location ? el("p", { class: "muted small" }, risk.location) : null,
-                riskEvidence(risk),
-              ),
-            ),
-          ),
-        )
-      : null,
+    risks.length ? severityFilter(risks, list) : null,
+    risks.length ? list : null,
     // needs a task id to fetch through; the stored view has one, and so does
     // the live one once a document has finished
     taskId ? annotatedButton(doc, taskId, projectId) : null,

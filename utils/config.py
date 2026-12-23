@@ -55,6 +55,15 @@ class Settings(BaseSettings):
     # contracts were lost that way before this existed.
     ollama_timeout_seconds: float = Field(900, description="Per-call timeout for a local model")
 
+    # tracing with Langfuse, off unless enabled
+    langfuse_enabled: bool = Field(False, description="Send traces of the model calls to Langfuse")
+    langfuse_host: str = Field("http://localhost:3000", description="Where Langfuse runs")
+    langfuse_public_key: str = Field("", description="Langfuse project public key (pk-lf-...)")
+    langfuse_secret_key: str = Field("", description="Langfuse project secret key (sk-lf-...)")
+    langfuse_environment: str = Field("development", description="Environment shown on every trace")
+    # the prompts hold the contracts, which are confidential
+    langfuse_record_text: bool = Field(False, description="Record prompts and replies, not only their size")
+
     # legal advice pipeline
     s3_legal_advice: str = Field("legaladvice", description="Bucket the advice JSON lands in")
     s3_projects: str = Field("projects", description="Bucket holding everything that belongs to a project")

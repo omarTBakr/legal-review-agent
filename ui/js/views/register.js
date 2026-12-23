@@ -11,6 +11,7 @@ import { fetchRegister } from "../api.js";
 import { byId, el } from "../dom.js";
 import { displayName, plural } from "../format.js";
 import { severityRank } from "../labels.js";
+import { severityBar } from "./severity.js";
 
 const BANDS = ["critical", "high", "medium", "low"];
 
@@ -47,7 +48,7 @@ function filterButton(band, label) {
 function riskRow(risk, projectId) {
   return el(
     "li",
-    { class: "risk" },
+    { class: "risk", "data-severity": risk.severity },
     el("span", { class: `severity severity-${risk.severity}` }, risk.severity),
     el(
       "div",
@@ -94,6 +95,7 @@ function render() {
           : "",
         body.unverified ? ` · ${body.unverified} resting on an unverified quote` : "",
       ),
+      severityBar(body.counts),
       el("div", { class: "register-totals" }, ...summary(body.counts)),
       el(
         "div",

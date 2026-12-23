@@ -11,6 +11,7 @@ import { checkHealth, onUnauthorized } from "./api.js";
 import { byId } from "./dom.js";
 import { parse } from "./router.js";
 import { renderRecent, clearRecent } from "./sidebar.js";
+import { initTheme } from "./theme.js";
 import { showNewReview } from "./views/new-review.js";
 import { showComparison } from "./views/compare.js";
 import { askForKey } from "./views/key.js";
@@ -42,6 +43,8 @@ function route() {
 }
 
 function init() {
+  initTheme();
+
   byId("open-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const input = byId("open-task");

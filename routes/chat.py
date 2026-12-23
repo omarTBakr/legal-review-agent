@@ -19,6 +19,7 @@ from exceptions.validation import ValidationError
 from interfaces import get_llm
 from prompts import get_prompt
 from schemas.chat import ChatTurn
+from utils import tracing
 from utils.audio_store import ANSWER, QUESTION, read_audio
 from utils.chat_store import append_turn, read_thread
 from utils.config import get_setting
@@ -75,14 +76,15 @@ async def ask(
         pages = select_pages(documents, question, settings.chat_context_characters)
         history = await asyncio.to_thread(read_thread, project_id, task_id, settings)
 
-        answer = await get_llm().complete(
-            get_prompt(PromptName.REVIEW_CHAT),
-            document_count=len(advice),
-            advice="\n\n".join(advice),
-            pages=render_pages(pages),
-            history=history.render(),
-            question=question,
-        )
+        with tracing.step("question", task_id, own_trace=True, project=project_id):
+            answer = await get_llm().complete(
+                get_prompt(PromptName.REVIEW_CHAT),
+                document_count=len(advice),
+                advice="\n\n".join(advice),
+                pages=render_pages(pages),
+                history=history.render(),
+                question=question,
+            )
 
         turn = ChatTurn(
             question=question,
@@ -138,16 +140,17 @@ async def ask_streaming(
         answer = []
 
         try:
-            async for chunk in get_llm().stream(
-                get_prompt(PromptName.REVIEW_CHAT),
-                document_count=len(advice),
-                advice="\n\n".join(advice),
-                pages=render_pages(pages),
-                history=history.render(),
-                question=question,
-            ):
-                answer.append(chunk)
-                yield _event("delta", {"text": chunk})
+            with tracing.step("question", task_id, own_trace=True, project=project_id):
+                async for chunk in get_llm().stream(
+                    get_prompt(PromptName.REVIEW_CHAT),
+                    document_count=len(advice),
+                    advice="\n\n".join(advice),
+                    pages=render_pages(pages),
+                    history=history.render(),
+                    question=question,
+                ):
+                    answer.append(chunk)
+                    yield _event("delta", {"text": chunk})
         except Exception as exc:
             logger.exception("[task %s] the answer failed midway", task_id)
             yield _event("error", {"detail": f"the answer stopped: {exc}"})

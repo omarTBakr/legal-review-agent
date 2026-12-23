@@ -34,6 +34,7 @@ from interfaces.llm.interface import LLMInterface
 from prompts.prompt import Prompt
 from utils.config import Settings
 from utils.logger import get_logger
+from utils.tracing import note_usage
 
 logger = get_logger(__name__)
 
@@ -116,6 +117,8 @@ class OllamaLLM(LLMInterface):
         if body.get("error"):
             raise LLMError(f"Ollama reported an error: {body['error']}")
 
+        note_usage(body.get("prompt_eval_count"), body.get("eval_count"))
+
         message = body.get("message") or {}
         content = str(message.get("content") or "")
 
@@ -173,6 +176,9 @@ class OllamaLLM(LLMInterface):
         except ValueError:
             # a malformed line is not worth failing a whole answer over
             return ""
+
+        # only the last object of a stream carries the counts
+        note_usage(body.get("prompt_eval_count"), body.get("eval_count"))
 
         # `thinking` is deliberately not yielded: nobody wants to watch a model
         # reason at them, and the caller asked for the answer

@@ -4,6 +4,8 @@ from interfaces.llm.interface import LLMInterface
 from interfaces.llm.nvidia import NvidiaLLM
 from interfaces.llm.ollama import OllamaLLM
 from interfaces.llm.openrouter import OpenRouterLLM
+from interfaces.llm.traced import TracedLLM
+from utils import tracing
 from utils.config import Settings, get_setting
 
 _instances: dict[LLMProvider, LLMInterface] = {}
@@ -43,7 +45,8 @@ def get_llm(provider: LLMProvider | str | None = None) -> LLMInterface:
             raise LLMConfigurationError(str(exc)) from exc
 
     if provider not in _instances:
-        _instances[provider] = build_llm(provider, settings)
+        llm = build_llm(provider, settings)
+        _instances[provider] = TracedLLM(llm) if tracing.enabled() else llm
 
     return _instances[provider]
 

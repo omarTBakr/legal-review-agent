@@ -11,6 +11,7 @@ from routes.legal import router as legal_router
 from routes.process import router as process_router
 from routes.projects import router as projects_router
 from routes.voice import router as voice_router
+from utils import tracing
 from utils.auth import require_api_key, warn_if_open
 from utils.config import get_setting
 from utils.logger import get_logger, setup_logging
@@ -56,6 +57,7 @@ async def lifespan(app: FastAPI):
     if not settings.run_worker_in_api:
         logger.info("worker not started in-process; run worker.py separately")
         yield
+        tracing.flush()
         return
 
     # Failing here is deliberate: an API that was asked to host the worker but
@@ -66,6 +68,8 @@ async def lifespan(app: FastAPI):
 
     async with worker:
         yield
+
+    tracing.flush()
 
 
 app = FastAPI(title="Legal Review Agent", description="PDF to Markdown and LLM legal review pipelines", lifespan=lifespan)

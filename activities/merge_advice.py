@@ -8,6 +8,7 @@ from interfaces import get_llm
 from prompts import get_prompt
 from schemas.legal_advice import LegalAdvice
 from schemas.merge_advice import MergeAdviceInput, MergeAdviceOutput
+from utils import tracing
 from utils.evidence import carry_verification
 
 
@@ -46,11 +47,12 @@ async def merge_advice(payload: MergeAdviceInput) -> MergeAdviceOutput:
         return MergeAdviceOutput(advice=payload.parts[0])
 
     try:
-        raw = await get_llm().complete_json(
-            get_prompt(PromptName.MERGE_ADVICE),
-            pdf_key=payload.pdf_key,
-            parts=_as_text(payload.parts),
-        )
+        with tracing.step("merge_advice", payload.task_id, document=payload.pdf_key, parts=len(payload.parts)):
+            raw = await get_llm().complete_json(
+                get_prompt(PromptName.MERGE_ADVICE),
+                pdf_key=payload.pdf_key,
+                parts=_as_text(payload.parts),
+            )
         advice = LegalAdvice.from_model(raw)
     except ValueError as exc:
         activity.logger.error("[task %s] unusable merge for %s: %s", payload.task_id, payload.pdf_key, exc)

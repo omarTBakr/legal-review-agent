@@ -6,6 +6,7 @@ from interfaces import get_llm
 from prompts import get_prompt
 from schemas.analyze_batch import AnalyzeBatchInput, AnalyzeBatchOutput
 from schemas.legal_advice import LegalAdvice
+from utils import tracing
 from utils.evidence import verify_risks
 
 
@@ -24,14 +25,15 @@ async def analyze_batch(payload: AnalyzeBatchInput) -> AnalyzeBatchOutput:
     )
 
     try:
-        raw = await get_llm().complete_json(
-            get_prompt(PromptName.LEGAL_ADVICE),
-            pdf_key=payload.pdf_key,
-            batch_label=batch.label,
-            batch_number=batch.index + 1,
-            batch_count=payload.batch_count,
-            markdown=batch.markdown,
-        )
+        with tracing.step("analyze_batch", payload.task_id, document=payload.pdf_key, pages=batch.label):
+            raw = await get_llm().complete_json(
+                get_prompt(PromptName.LEGAL_ADVICE),
+                pdf_key=payload.pdf_key,
+                batch_label=batch.label,
+                batch_number=batch.index + 1,
+                batch_count=payload.batch_count,
+                markdown=batch.markdown,
+            )
     except Exception:
         activity.logger.exception("[task %s] the model failed on %s %s", payload.task_id, payload.pdf_key, batch.label)
         raise
@@ -46,6 +48,10 @@ async def analyze_batch(payload: AnalyzeBatchInput) -> AnalyzeBatchOutput:
     # nor is anything it says about where a risk came from
     advice.key_risks = verify_risks(advice.key_risks, batch.markdown)
     unverified = sum(not risk.quote_verified for risk in advice.key_risks)
+
+    if advice.key_risks:
+        verified = 1 - unverified / len(advice.key_risks)
+        tracing.score(payload.task_id, "quotes_verified", verified, comment=f"{payload.pdf_key} {batch.label}")
 
     if unverified:
         activity.logger.warning(

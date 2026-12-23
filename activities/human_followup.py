@@ -9,6 +9,7 @@ from interfaces import get_llm
 from prompts import get_prompt
 from schemas.human_followup import HumanFollowupInput, HumanFollowupOutput
 from schemas.legal_advice import LegalAdvice
+from utils import tracing
 from utils.evidence import carry_verification
 
 
@@ -31,13 +32,14 @@ async def human_followup(payload: HumanFollowupInput) -> HumanFollowupOutput:
     )
 
     try:
-        raw = await get_llm().complete_json(
-            get_prompt(PromptName.HUMAN_FOLLOWUP),
-            pdf_key=payload.pdf_key,
-            draft=draft,
-            question=payload.question,
-            answer=payload.answer,
-        )
+        with tracing.step("human_followup", payload.task_id, document=payload.pdf_key):
+            raw = await get_llm().complete_json(
+                get_prompt(PromptName.HUMAN_FOLLOWUP),
+                pdf_key=payload.pdf_key,
+                draft=draft,
+                question=payload.question,
+                answer=payload.answer,
+            )
         advice = LegalAdvice.from_model(raw)
     except ValueError as exc:
         activity.logger.error("[task %s] unusable revision for %s: %s", payload.task_id, payload.pdf_key, exc)

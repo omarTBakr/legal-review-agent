@@ -29,6 +29,7 @@ from interfaces.llm.interface import LLMInterface
 from prompts.prompt import Prompt
 from utils.config import Settings
 from utils.logger import get_logger
+from utils.tracing import note_usage
 
 logger = get_logger(__name__)
 
@@ -115,6 +116,8 @@ class OpenAICompatibleLLM(LLMInterface):
         if body.get("error"):
             raise LLMError(f"{self.vendor} reported an error: {body['error']}")
 
+        self._note_usage(body)
+
         try:
             choice = body["choices"][0]
             content = choice["message"]["content"]
@@ -161,7 +164,12 @@ class OpenAICompatibleLLM(LLMInterface):
             raise LLMError(f"could not reach {self.vendor}: {exc}") from exc
 
     @staticmethod
-    def _delta_of(line: str) -> str:
+    def _note_usage(body: dict) -> None:
+        usage = body.get("usage") or {}
+        note_usage(usage.get("prompt_tokens"), usage.get("completion_tokens"))
+
+    @classmethod
+    def _delta_of(cls, line: str) -> str:
         """
         The text in one server-sent event, or "" for everything else.
 
@@ -178,8 +186,11 @@ class OpenAICompatibleLLM(LLMInterface):
             return ""
 
         try:
-            choice = json.loads(data)["choices"][0]
-        except (ValueError, KeyError, IndexError, TypeError):
+            event = json.loads(data)
+            # some providers close the stream with an event that only counts tokens
+            cls._note_usage(event)
+            choice = event["choices"][0]
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             # a malformed event is not worth failing a whole answer over
             return ""
 

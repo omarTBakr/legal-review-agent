@@ -1,68 +1,46 @@
 /* Legal Review Agent: browser UI. Plain CSS, no build step. */
 
 :root {
-  color-scheme: light;
-  --bg: #f5f4ef;
-  --surface: #ffffff;
-  --surface-muted: #f1efe8;
-  --border: #e3e0d6;
-  --border-strong: #cfcabc;
-  --text: #1c1e22;
-  --muted: #5f636b;
-  --accent: #1f3a60;
-  --accent-hover: #172d4b;
-  --accent-contrast: #ffffff;
-  --accent-soft: #e5ebf4;
-  --focus: #2f6fdb;
-  --ok: #17693f;
-  --ok-soft: #e1f1e8;
-  --info: #1d4f91;
-  --info-soft: #e3ecf8;
-  --warn: #8a5300;
-  --warn-soft: #fbefd6;
-  --danger: #b3261e;
-  --danger-soft: #fbe6e3;
-  --high: #b54708;
-  --high-soft: #fdebdc;
-  --low: #4b5563;
-  --low-soft: #eceef1;
+  color-scheme: light dark;
+  /* light-dark() follows color-scheme, which the button in the top bar can pin */
+  --bg: light-dark(#f5f4ef, #121417);
+  --surface: light-dark(#ffffff, #1a1d21);
+  --surface-muted: light-dark(#f1efe8, #22262b);
+  --border: light-dark(#e3e0d6, #2c3137);
+  --border-strong: light-dark(#cfcabc, #3a4048);
+  --text: light-dark(#1c1e22, #e8e9eb);
+  --muted: light-dark(#5f636b, #9aa0a8);
+  --accent: light-dark(#1f3a60, #8fb0e6);
+  --accent-hover: light-dark(#172d4b, #a9c3ef);
+  --accent-contrast: light-dark(#ffffff, #0f1a2b);
+  --accent-soft: light-dark(#e5ebf4, #1f2a3a);
+  --focus: light-dark(#2f6fdb, #7aa7ff);
+  --ok: light-dark(#17693f, #6fcf97);
+  --ok-soft: light-dark(#e1f1e8, #173325);
+  --info: light-dark(#1d4f91, #8db8f2);
+  --info-soft: light-dark(#e3ecf8, #1a2a40);
+  --warn: light-dark(#8a5300, #f2b85b);
+  --warn-soft: light-dark(#fbefd6, #3a2c12);
+  --danger: light-dark(#b3261e, #f28b82);
+  --danger-soft: light-dark(#fbe6e3, #3d1b19);
+  --high: light-dark(#b54708, #f6a86b);
+  --high-soft: light-dark(#fdebdc, #3b2415);
+  --low: light-dark(#4b5563, #b3bac4);
+  --low-soft: light-dark(#eceef1, #262b31);
   --radius: 10px;
-  --shadow: 0 1px 2px rgb(20 20 20 / 0.04), 0 1px 1px rgb(20 20 20 / 0.03);
+  --shadow: 0 1px 2px light-dark(rgb(20 20 20 / 0.06), transparent);
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   /* named faces before system-ui: some Linux desktops map system-ui to a monospace font */
   --sans: -apple-system, "Segoe UI", Roboto, "Noto Sans", Cantarell, Ubuntu, "Helvetica Neue", Arial, system-ui, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #121417;
-    --surface: #1a1d21;
-    --surface-muted: #22262b;
-    --border: #2c3137;
-    --border-strong: #3a4048;
-    --text: #e8e9eb;
-    --muted: #9aa0a8;
-    --accent: #8fb0e6;
-    --accent-hover: #a9c3ef;
-    --accent-contrast: #0f1a2b;
-    --accent-soft: #1f2a3a;
-    --focus: #7aa7ff;
-    --ok: #6fcf97;
-    --ok-soft: #173325;
-    --info: #8db8f2;
-    --info-soft: #1a2a40;
-    --warn: #f2b85b;
-    --warn-soft: #3a2c12;
-    --danger: #f28b82;
-    --danger-soft: #3d1b19;
-    --high: #f6a86b;
-    --high-soft: #3b2415;
-    --low: #b3bac4;
-    --low-soft: #262b31;
-    --shadow: none;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 /* --- base ------------------------------------------------------------ */
@@ -1525,4 +1503,98 @@ textarea {
 /* The marked-up PDF button on a result card. */
 .card-actions {
   margin-top: 16px;
+}
+
+/* --- severity overview --------------------------------------------------- */
+
+.severity-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.severity-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.severity-bar .band {
+  flex-basis: 0;
+  border-radius: 4px;
+}
+
+.band-critical {
+  background: var(--danger);
+}
+
+.band-high {
+  background: var(--high);
+}
+
+.band-medium {
+  background: light-dark(#d9a400, #f2d15b);
+}
+
+.band-low {
+  background: var(--border-strong);
+}
+
+.severity-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.severity-chip {
+  min-height: 28px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.severity-chip:hover,
+.severity-chip[aria-pressed="true"] {
+  border-color: currentcolor;
+}
+
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.theme-button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.theme-button:hover {
+  background: var(--surface-muted);
+}
+
+.risk[data-severity] {
+  border-left: 3px solid var(--border-strong);
+}
+
+.risk[data-severity="critical"] {
+  border-left-color: var(--danger);
+}
+
+.risk[data-severity="high"] {
+  border-left-color: var(--high);
+}
+
+.risk[data-severity="medium"] {
+  border-left-color: light-dark(#d9a400, #f2d15b);
+}
+
+.panel > .severity-bar {
+  margin-top: 12px;
 }
