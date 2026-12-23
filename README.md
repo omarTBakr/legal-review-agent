@@ -33,6 +33,7 @@ worker, and a browser UI served by the API drives the legal review.
 
 - [Demo](#demo)
 - [Overall flow](#overall-flow)
+- [Stage by stage](#stage-by-stage)
 - [The complete workflow](#the-complete-workflow)
   - [What you can do with a finished review](#what-you-can-do-with-a-finished-review)
   - [The same thing as a script](#the-same-thing-as-a-script)
@@ -160,6 +161,40 @@ flowchart TD
     ctx["Answer from the stored advice<br/>and the document pages"] --> reply["Reply with the pages it read"]
     reply --> tts["Read the answer aloud<br/>each word highlighted as it is said"]
 ```
+
+## Stage by stage
+
+Blue is data, green is a model call, amber is a decision, grey is stored, and white is plain code. The text on each arrow is what moves to the next box.
+The sizes come from the two sample contracts in [`testingDocs/`](testingDocs/); the Graphviz sources
+are next to the pictures in [`images/stages/`](images/stages/).
+
+**Upload.** The API stores the files, starts the workflow and answers at once.
+
+![Upload: two PDFs are checked and stored, the workflow starts with two keys, and the API answers 202](images/stages/upload.png)
+
+**One document.** What goes into and comes out of every step of the review.
+
+![The review of one contract: 9,529 bytes, 4 pages, one batch of 4,437 characters, then risks, checked quotes and stored advice](images/stages/review.png)
+
+**The quote check.** Plain code decides whether a quoted passage is really in the document.
+
+![The quote check: normalise, minimum length, exact match, fuzzy match, then verified or flagged](images/stages/quote.png)
+
+**Waiting for a person.** No worker is held while the question is open.
+
+![The human wait: the slot is given back, then the draft is revised, or kept and flagged when nobody answers](images/stages/human.png)
+
+**Asking about a finished review.** Typed and spoken questions share one path.
+
+![A question: transcribed if spoken, pages scored by shared words, page 2 selected, answer streamed and optionally read aloud](images/stages/chat.png)
+
+**Comparing two rounds.** Risks are paired by the passages they quote, without a model call.
+
+![Comparing rounds: risks matched by word overlap are fixed, new, or the same, better or worse](images/stages/compare.png)
+
+**Evaluation.** Each layer that uses a model uses a different one.
+
+![The evaluation: metrics against CUAD, a judge model, and an expert model for doubtful cases](images/stages/evals.png)
 
 ## The complete workflow
 

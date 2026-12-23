@@ -1,0 +1,11 @@
+digraph{rankdir=TB;nodesep=.35;ranksep=.27;node[shape=box,style="filled,rounded",fontname="Noto Sans",fontsize=11,margin="0.13,0.06",penwidth=1.2];edge[fontname="Noto Sans Mono",fontsize=10,color="#475569",fontcolor="#0f172a",arrowsize=.7]
+u[label=<<b>Browser or POST /legal</b><br/><font point-size="9.5">services-agreement.pdf, mutual-nda.pdf</font>>,fillcolor="#e6efff",color="#1e40af"]
+c[label=<<b>API checks each file</b><br/><font point-size="9.5">starts with %PDF-, size limits</font>>,fillcolor="#ffffff",color="#64748b"]
+s[label=<<b>Bucket</b><br/><font point-size="9.5">originals stored</font>>,fillcolor="#e5e7eb",color="#6b7280"]
+t[label=<<b>Start LegalReviewWorkflow</b><br/><font point-size="9.5">on Temporal</font>>,fillcolor="#ffffff",color="#64748b"]
+r[label=<<b>202 Accepted</b><br/><font point-size="9.5">the review runs in the background</font>>,fillcolor="#e6efff",color="#1e40af"]
+u->c[label=" 2 files: 9,529 + 4,875 bytes "]
+c->s[label=" PDF bytes "]
+c->t[label=" 2 bucket keys, no bytes "]
+t->r[label=" task_id "]
+}

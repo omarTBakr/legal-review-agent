@@ -41,3 +41,6 @@ id_ed25519*
 .ruff_cache/
 .pytest_cache/
 !.example/**
+
+# Personal interview study notes, never published
+interview_questions.pdf
