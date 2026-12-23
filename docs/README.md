@@ -1,0 +1,16 @@
+# Documentation
+
+| Page | What is in it |
+|---|---|
+| [demo.md](demo.md) | what the recording shows, and what is real in it |
+| [architecture.md](architecture.md) | every stage with real data sizes, the complete workflow, folders, exceptions |
+| [how_it_works.md](how_it_works.md) | PDF to Markdown, the legal review, projects, the emailed report |
+| [voice_and_chat.md](voice_and_chat.md) | questions about a finished review, typed or spoken |
+| [setup.md](setup.md) | requirements, environment variables, running, ports, the web app |
+| [api.md](api.md) | every endpoint, errors, task ids, authentication, a full script |
+| [models.md](models.md) | choosing a provider, running on a local model |
+| [temporal.md](temporal.md) | workflows, activities, workers, Docker |
+| [observability.md](observability.md) | tracing with Langfuse |
+| [tests_and_evaluation.md](tests_and_evaluation.md) | tests, evaluation, code quality |
+
+The evaluation has its own documentation in [`evaluation/`](../evaluation/README.md), and the voice service in [`voice/`](../voice/README.md).
