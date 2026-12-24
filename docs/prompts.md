@@ -20,7 +20,15 @@ get_prompt(PromptName.LEGAL_ADVICE, version=1)  # an older one, to compare or to
 | `legal_advice` | 1 | the first one: "report the risks", with no word on which |
 | `legal_advice` | 2 | a checklist of what to look for, one risk per clause, no upper limit, the list **before** the summary |
 | `legal_advice` | 3 | version 2, with the definitions a part of a long contract uses but does not contain |
+| `legal_advice` | 4 | quote one sentence, never join two; say what a clause costs the client, with two invented examples |
+| `legal_advice` | 5 | the sentence left out of a quote is a risk of its own; severity spelled out, because 27% were too severe |
+| `legal_advice` | 6 | get the clause right first, and give a consequence only when the clause shows it |
+| `legal_advice` | 7 | sentence numbers in place of copied quotes, under a schema |
 | `second_look` | 1 | reads the clauses no risk was quoted from |
+| `second_look` | 2, 3, 4, 5 | the same changes as `legal_advice` 4, 5, 6 and 7 |
+| `citation_reflect` | 1 | shows the model its citations that failed a check and asks for corrections |
+| `citation_reflect` | 2 | corrects the quote only, no longer the description |
+| `citation_look_up` | 1 | searches the contract for a quote that is not in it |
 | `merge_advice` | 1 | the model wrote every risk out again |
 | `merge_advice` | 2 | the model writes only the summary; code merges the risks (`business/review/merge_risks.py`) |
 
@@ -30,6 +38,15 @@ list as "no risks". Such a reply is now refused and asked for again.
 **What the checklist means for the evaluation.** CUAD's risk types are the usual ones in commercial contracts, so the
 checklist names most of them, and that is part of why the score rises. It also names what CUAD doesn't mark:
 indemnities, warranties, insurance, confidentiality, data protection, payment, disputes and force majeure.
+
+**Why the model gives numbers and not quotes.** Asked to copy a sentence, a model sometimes rewords it, joins two or
+makes one up. Now every sentence of the text has a number, the model answers with numbers, and code copies the words
+(`business/review/sentences.py`). It can still point at the wrong sentence, so "verified" means the words are in the
+contract, not that they prove the risk.
+
+**What the schema does.** `business/prompts/schemas.py` is sent with the prompt, and NVIDIA and Ollama then let the model
+write nothing that breaks it: no risk without a page, no severity outside the list. A hosted model that refuses schemas is
+asked for plain JSON instead. Every reply is still checked field by field.
 
 ## Changing one
 

@@ -36,6 +36,24 @@ def test_numbers_that_do_not_exist_quote_nothing(numbers):
     assert number_sentences(TEXT).passage(*numbers) is None
 
 
+def test_a_number_that_is_one_off_is_moved_to_the_sentence_that_was_meant():
+    numbered = number_sentences(TEXT)
+
+    assert numbered.passage(2, 2, "The laws of Ruritania govern this lease and its courts decide disputes.") == (4, LAW)
+    # nothing near fits clearly better, so the model's own choice stands
+    assert numbered.passage(2, 2, "This could become expensive.") == (3, PAY)
+    assert numbered.passage(2, 2, "Tenant shall pay for repairs within ten days.") == (3, PAY)
+
+
+def test_a_lead_in_keeps_its_list():
+    lead = "This Agreement may be terminated by Company immediately upon the occurrence of the following events:"
+    listed = "(i) if Reseller ceases to do business, or (ii) if Reseller fails to cure a breach within fifteen days."
+
+    _, words = number_sentences(f"{lead} {listed}").passage(1, 1, "Reseller ceases business or fails to cure a breach")
+
+    assert words == f"{lead} {listed}"
+
+
 def test_a_range_cannot_be_the_whole_page():
     text = "\n\n".join(
         f"Clause {number} binds the tenant to something that costs it money every single year." for number in range(40)
@@ -91,11 +109,11 @@ class Pointing(LLMInterface):
         return self.reply
 
 
-def pointing(first, last):
+def pointing(first, last, description="Tenant must repair the roof."):
     return {
         "first_sentence": first,
         "last_sentence": last,
-        "description": "Tenant must repair the roof.",
+        "description": description,
         "severity": "medium",
         "confidence": 0.9,
         "category": "repair",
@@ -104,7 +122,9 @@ def pointing(first, last):
 
 
 def test_the_reply_comes_back_with_quotes_that_are_in_the_contract():
-    llm = Pointing({"summary": "a lease", "key_risks": [pointing(1, 1), pointing(3, 3), pointing(9, 9)]})
+    llm = Pointing(
+        {"summary": "a lease", "key_risks": [pointing(1, 1), pointing(3, 3, "Ruritania's laws govern."), pointing(9, 9)]}
+    )
 
     raw = asyncio.run(ask_for_risks(llm, get_prompt(PromptName.LEGAL_ADVICE, 7), TEXT))
     advice = LegalAdvice.from_model(raw)

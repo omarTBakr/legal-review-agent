@@ -19,6 +19,11 @@ MIN_CHARACTERS = 70
 # a range longer than this is the model pointing at a page, not at a clause
 MAX_SENTENCES = 15
 
+# how far off a number may be, and how clearly another sentence has to fit better
+NEAR = 2
+POOR_FIT, GOOD_FIT, CLEARLY_BETTER = 0.3, 0.5, 0.3
+
+_WORD = re.compile(r"[a-z]{4,}|\d+")
 # "Autoliv, Inc. (the Company)" and "A.M. Best" are not sentence ends, and a blank
 # line before a small letter is a line break inside a sentence
 _CUT = re.compile(
@@ -36,8 +41,13 @@ class Numbered:
     # (page, start, end) of each sentence in `source`
     sentences: list[tuple[int, int, int]]
 
-    def passage(self, first, last) -> tuple[int, str] | None:
-        """The page and the words of a range of sentences; None when there is no such sentence."""
+    def passage(self, first, last, about: str = "") -> tuple[int, str] | None:
+        """
+        The page and the words of a range of sentences; None when there is no such sentence.
+
+        `about` is what the model says the sentence means. When a neighbour says
+        that and this one does not, the number was off by one or two.
+        """
         try:
             first, last = sorted((int(first), int(last)))
         except (TypeError, ValueError):
@@ -45,11 +55,33 @@ class Numbered:
         if not 1 <= first <= last <= len(self.sentences):
             return None
 
+        if first == last and about:
+            first, last = self._aimed(first, about)
         last = min(last, first + MAX_SENTENCES - 1)
         page, start, _ = self.sentences[first - 1]
         words = PAGE_MARKER_PATTERN.sub(" ", self.source[start : self.sentences[last - 1][2]])
 
         return page, words.strip()
+
+    def _aimed(self, number: int, about: str) -> tuple[int, int]:
+        """The range a single number was meant to give: itself, a neighbour, or both when it introduces a list."""
+        wanted = set(_WORD.findall(about.lower()))
+
+        def fit(place: int) -> float:
+            _, start, end = self.sentences[place - 1]
+            return len(wanted & set(_WORD.findall(self.source[start:end].lower()))) / max(1, len(wanted))
+
+        around = range(max(1, number - NEAR), min(len(self.sentences), number + NEAR) + 1)
+        here = fit(number)
+        best = max(
+            (place for place in around if place != number), key=lambda place: (fit(place), -abs(place - number)), default=number
+        )
+        if here >= POOR_FIT or fit(best) < GOOD_FIT or fit(best) - here < CLEARLY_BETTER:
+            return number, number
+
+        introduces = best > number and self.source[: self.sentences[number - 1][2]].endswith(":")
+
+        return (number, best) if introduces else (best, best)
 
 
 def number_sentences(markdown: str) -> Numbered:
@@ -103,7 +135,10 @@ async def ask_for_risks(llm: LLMInterface, prompt: Prompt, markdown: str, **vari
     risks = raw.get("key_risks")
 
     for risk in risks if isinstance(risks, list) else []:
-        if isinstance(risk, dict) and (found := numbered.passage(risk.get("first_sentence"), risk.get("last_sentence"))):
+        if not isinstance(risk, dict):
+            continue
+        about = str(risk.get("description") or "")
+        if found := numbered.passage(risk.get("first_sentence"), risk.get("last_sentence"), about):
             risk["page"], risk["quote"] = found
 
     return raw
