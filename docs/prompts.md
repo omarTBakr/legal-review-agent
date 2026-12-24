@@ -64,9 +64,24 @@ matches. The strict count credits a risk with one passage only, although lawyers
 
 On all 510 contracts (7,072 passages) the new version finds 66.6%, or 55.9% by the strict count.
 
+**Are the findings right?** The judge read the 4,085 findings that match a marked passage and passed 89.2%. Its lowest
+marks went to the quotes, usually too long (0.74), and to explanations that only repeat the clause (0.75).
+
+**Are the other findings worth reading?** Nine in ten match no marked passage. Of a random 399 from the held-out
+contracts:
+
+| Severity given | The quote supports it | A client would want it |
+|---|---|---|
+| high | 88% | 84% |
+| medium | 83% | 69% |
+| low | 89% | 34% |
+| all | 86% ± 3 | 62% ± 5 |
+
+The judge called 27% of them too severe and none too mild. It accepted none of the 50 fakes mixed in.
+
 **What this doesn't show**
 
-- Whether the other risks are useful. Most of the 68 match no marked passage, and nobody has graded them yet.
+- That a lawyer agrees. The two checks below were made by a model, `qwen4-35b`, which is smaller than the reviewer.
 - How they are ranked. The critical and high ones alone, 13 per contract, cover 24% of the passages. Many passages CUAD
   marks are ordinary terms, so that isn't an error in itself, but a reader who stops there sees no more of them than before.
   The UI therefore lists a long review under ten topics with a count of each severity, and hides nothing.

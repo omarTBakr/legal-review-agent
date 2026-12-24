@@ -20,22 +20,24 @@ from business.prompts.legal_advice_v1 import PROMPT as LEGAL_ADVICE_V1
 from business.prompts.legal_advice_v2 import PROMPT as LEGAL_ADVICE_V2
 from business.prompts.legal_advice_v3 import PROMPT as LEGAL_ADVICE_V3
 from business.prompts.legal_advice_v4 import PROMPT as LEGAL_ADVICE_V4
+from business.prompts.legal_advice_v5 import PROMPT as LEGAL_ADVICE_V5
 from business.prompts.merge_advice_v1 import PROMPT as MERGE_ADVICE_V1
 from business.prompts.merge_advice_v2 import PROMPT as MERGE_ADVICE_V2
 from business.prompts.project_chat import PROMPT as PROJECT_CHAT_PROMPT
 from business.prompts.review_chat import PROMPT as REVIEW_CHAT_PROMPT
 from business.prompts.second_look import PROMPT as SECOND_LOOK_V1
 from business.prompts.second_look_v2 import PROMPT as SECOND_LOOK_V2
+from business.prompts.second_look_v3 import PROMPT as SECOND_LOOK_V3
 from shared.enums.PromptName import PromptName
 from shared.schemas.prompt import Prompt
 
 # oldest first; the last one is what the product uses
 _PROMPTS = {
-    PromptName.LEGAL_ADVICE: (LEGAL_ADVICE_V1, LEGAL_ADVICE_V2, LEGAL_ADVICE_V3, LEGAL_ADVICE_V4),
+    PromptName.LEGAL_ADVICE: (LEGAL_ADVICE_V1, LEGAL_ADVICE_V2, LEGAL_ADVICE_V3, LEGAL_ADVICE_V4, LEGAL_ADVICE_V5),
     PromptName.MERGE_ADVICE: (MERGE_ADVICE_V1, MERGE_ADVICE_V2),
     PromptName.HUMAN_FOLLOWUP: (HUMAN_FOLLOWUP_PROMPT,),
     PromptName.REVIEW_CHAT: (REVIEW_CHAT_PROMPT,),
-    PromptName.SECOND_LOOK: (SECOND_LOOK_V1, SECOND_LOOK_V2),
+    PromptName.SECOND_LOOK: (SECOND_LOOK_V1, SECOND_LOOK_V2, SECOND_LOOK_V3),
     PromptName.CITATION_REFLECT: (CITATION_REFLECT_PROMPT,),
     PromptName.CITATION_LOOK_UP: (CITATION_LOOK_UP_PROMPT,),
     PromptName.PROJECT_CHAT: (PROJECT_CHAT_PROMPT,),

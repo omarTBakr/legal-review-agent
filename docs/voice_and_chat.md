@@ -44,6 +44,26 @@ review runs; one reviewed earlier is prepared the first time somebody searches,
 which takes about a minute for a long contract. With no database or no
 embedding model the clauses are ranked by words alone.
 
+- **By meaning and by words.** The embedding model and BM25 each rank the clauses, and the two orders are merged
+  (`fusion.py`), with meaning counted twice. BM25 runs in Python over the project's clauses, not in Postgres.
+- **What the question names exactly comes first** (`exact.py`): a section number such as "Section 8.2", or words in
+  quotation marks. Neither ranking is any good at those.
+- **A reranker, optional and off by default.** A cross-encoder (`BAAI/bge-reranker-v2-m3`) reads the best 50 clauses of
+  each ranking next to the question, and its order is merged with the one by meaning. If it is down or slow, the search
+  answers without it.
+
+**Why the reranker is off.** On the 460 held-out contracts it finds far more of the names, parties and dates, and
+slightly fewer of the clauses that carry a risk, which are what this chat is asked about:
+
+| Marked passages found in 12,000 characters | Off | On |
+|---|---|---|
+| All 12,633 | 77.5% | 83.5% |
+| The 6,500 in risky categories | **83.5%** | 82.5% |
+| The other 6,133: names, parties, dates, governing law... | 71.1% | **84.5%** |
+
+Turn it on with `RERANKER_ENABLED=true` when the questions are mostly of the second kind. The numbers for each kind of
+clause are in [the evaluation](../evaluation/README.md#the-search).
+
 **A model that cannot call tools** still answers, the way chat used to work:
 `business/search/pages.py` picks the pages of this one review that share the
 question's words, and they go into a single prompt.

@@ -239,6 +239,48 @@ uv run python -m evaluation.layer2_judge.usefulness evaluation/results/cuad-<run
 It writes `usefulness.jsonl`, one verdict per line, and `usefulness.json`, the
 rates with their 95% margin.
 
+## The search
+
+`retrieval/run.py` measures the search behind the chat on its own, with no language model. For every category marked in
+a contract it searches for CUAD's question, and counts a marked passage as found when at least half of it is in the text
+returned. Every method gets the same number of characters.
+
+```bash
+uv run python -m evaluation.retrieval.run --split held-out            # add --rerank for the cross-encoder
+```
+
+On the 460 held-out contracts, 12,633 passages. Settings were chosen on the 50 tuning contracts:
+
+| Found within | 3,000 | 6,000 | 12,000 characters |
+|---|---|---|---|
+| Words, by page: the first version | 27.2% | 41.8% | 62.3% |
+| Words (BM25) | 38.7% | 52.2% | 64.6% |
+| Meaning | 48.8% | 64.3% | 77.5% |
+| Meaning and words: the default | 48.9% | 64.3% | 77.5% |
+| Meaning and reranker | 51.0% | 69.8% | 83.5% |
+
+- **Words add nothing here.** CUAD's questions are descriptions. They are kept for the questions people type with a
+  defined term in them, and a section number or a quoted phrase is looked up exactly. This test covers neither.
+- **The average hides that the reranker loses where it matters.** It gains on document names (+35 points), parties (+27)
+  and dates (+17), and on non-compete (+12) and non-disparagement (+13). It loses on exclusivity and volume limits
+  (-9 each), and on licence grants, revenue sharing, minimum commitments and IP ownership (-5 or -6 each). Over the 29 risky
+  categories together it is 82.5% against 83.5% without it. So it is off by default.
+
+## The chat
+
+`chat/run.py` asks 40 questions, each about a different held-out contract, in projects of four: 30 whose answer CUAD's
+lawyers marked, and 10 about a clause the contract does not have. Code checks whether the marked passage reached the
+model and whether the answer cites its page. The judge model decides whether the answer is right, and whether it says
+anything that is not in the text it looked up.
+
+```bash
+uv run python -m evaluation.chat.run                          # search as configured
+RERANKER_ENABLED=true uv run python -m evaluation.chat.run    # the same questions, with the reranker
+```
+
+The agent, its tools and the search are the product's own. The chat is given no review, so it has to find everything in
+the contracts.
+
 ## Layer 3 — the expert, then the human
 
 ### The expert model

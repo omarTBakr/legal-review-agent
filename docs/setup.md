@@ -51,7 +51,7 @@ cp .env.example .env
 | `RUN_WORKER_IN_API` | Run the PDF worker inside the API process (default `false`) |
 | `ACCOUNTS_ENABLED` | People sign in and see only their own projects (default `false`). See [Authentication](api.md#accounts) |
 | `SESSION_DAYS` | How long a sign-in lasts (default `7`) |
-| `RERANKER_ENABLED` | Let a cross-encoder put the found clauses in order (default `false`). Start it with `docker compose --profile rerank up -d --wait` |
+| `RERANKER_ENABLED` | Let a cross-encoder put the found clauses in order (default `false`, and [why](voice_and_chat.md)). Start it with `docker compose --profile rerank up -d --wait` |
 | `RERANKER_URL` | Where it runs (default `http://127.0.0.1:8083`) |
 | `RERANKER_TIMEOUT_SECONDS` | Past this the search answers in its own order (default `20`) |
 | `API_KEY` | Shared secret required on the `X-API-Key` header. **Empty leaves every route open**, which is right on a laptop and nowhere else; the API and the voice service both read it and warn at startup when it is unset |
