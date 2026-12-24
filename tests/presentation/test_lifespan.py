@@ -24,15 +24,18 @@ class FakeWorker:
 
 @pytest.fixture
 def worker(monkeypatch):
-    """Captures the worker the lifespan builds, if it builds one at all."""
+    """Captures the workers the lifespan builds, if it builds any at all."""
     built = []
 
-    async def fake_create():
-        instance = FakeWorker()
-        built.append(instance)
-        return instance
+    def creating(task_queue):
+        async def fake_create():
+            built.append(FakeWorker(task_queue))
+            return built[-1]
 
-    monkeypatch.setattr(presentation.app, "create_process_pdf_worker", fake_create)
+        return fake_create
+
+    monkeypatch.setattr(presentation.app, "create_process_pdf_worker", creating("process_pdf_queue"))
+    monkeypatch.setattr(presentation.app, "create_legal_advice_worker", creating("legal_advice_queue"))
     return built
 
 
@@ -46,26 +49,28 @@ def test_no_worker_when_the_setting_is_off(worker, monkeypatch):
     assert worker == []
 
 
-def test_the_worker_runs_when_the_setting_is_on(worker, monkeypatch):
+def test_both_workers_run_when_the_setting_is_on(worker, monkeypatch):
     monkeypatch.setenv("RUN_WORKER_IN_API", "true")
     monkeypatch.setattr("shared.config._settings_instance", None)
 
     with TestClient(presentation.app.app) as client:
         assert client.get("/health").status_code == 200
-        assert len(worker) == 1
-        assert worker[0].entered is True
+        # with the PDF worker alone, a submitted review waited for ever
+        assert [one.task_queue for one in worker] == ["process_pdf_queue", "legal_advice_queue"]
+        assert all(one.entered for one in worker)
 
-    assert worker[0].exited is True
+    assert all(one.exited for one in worker)
 
 
-def test_the_worker_is_stopped_on_shutdown(worker, monkeypatch):
+def test_the_workers_are_stopped_on_shutdown(worker, monkeypatch):
     monkeypatch.setenv("RUN_WORKER_IN_API", "true")
     monkeypatch.setattr("shared.config._settings_instance", None)
 
     with TestClient(presentation.app.app):
         pass
 
-    assert worker[0].exited is True
+    assert len(worker) == 2
+    assert all(one.exited for one in worker)
 
 
 def test_startup_fails_loudly_when_temporal_is_down(monkeypatch):

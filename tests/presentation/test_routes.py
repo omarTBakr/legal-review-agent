@@ -352,7 +352,7 @@ def test_an_unreachable_temporal_is_503(client, monkeypatch, pdf_bytes):
     response = upload(client, pdf_bytes)
 
     assert response.status_code == 503
-    assert "temporal unavailable" in response.json()["detail"]
+    assert "Temporal did not answer" in response.json()["detail"]
 
 
 def test_an_unreachable_temporal_is_503_on_status_too(client, monkeypatch):

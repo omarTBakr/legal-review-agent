@@ -48,7 +48,7 @@ cp .env.example .env
 | `TEMPORAL_NAMESPACE` | Temporal namespace (default `default`) |
 | `TEMPORAL_TASK_QUEUE` | Task queue for the workflow and activities (default `process_pdf_queue`) |
 | `LOG_LEVEL` | Root log level (default `INFO`) |
-| `RUN_WORKER_IN_API` | Run the PDF worker inside the API process (default `false`) |
+| `RUN_WORKER_IN_API` | Run both workers inside the API process (default `false`) |
 | `ACCOUNTS_ENABLED` | People sign in and see only their own projects (default `false`). See [Authentication](api.md#accounts) |
 | `SESSION_DAYS` | How long a sign-in lasts (default `7`) |
 | `RERANKER_ENABLED` | Let a cross-encoder put the found clauses in order (default `false`, and [why](voice_and_chat.md)). Start it with `docker compose --profile rerank up -d --wait` |
@@ -126,14 +126,13 @@ uv run --directory voice main.py                # 5. voice service, for chat
 The voice service is optional: without it a review still runs, and questions
 can still be typed. Only the microphone and the spoken answers need it.
 
-For the PDF pipeline alone, `RUN_WORKER_IN_API=true` has the API host the PDF
-worker, so Temporal and `uv run main.py` are enough. That setting covers only
-the PDF worker; the legal review always needs its own. In production leave
+To try it out, `RUN_WORKER_IN_API=true` has the API host both workers, so
+Temporal and `uv run main.py` are enough. In production leave
 `RUN_WORKER_IN_API` off, so a slow parse cannot starve request handling and
 in-flight work survives an API restart.
 
 Startup fails loudly if `RUN_WORKER_IN_API` is set and Temporal cannot be
-reached: an API that was asked to host a worker but has none would accept
+reached: an API that was asked to host the workers but has none would accept
 uploads that nothing ever picks up.
 
 ### With the workers in Docker
@@ -148,8 +147,8 @@ docker compose -f business/workers/legal_advice_worker/Docker/docker-compose.yml
 RUN_WORKER_IN_API=false uv run main.py
 ```
 
-Keep `RUN_WORKER_IN_API=false` for the API while the PDF worker runs in a
-container, or two workers poll the same queue. More under
+Keep `RUN_WORKER_IN_API=false` for the API while the workers run in
+containers, or two workers poll the same queue. More under
 [Running a worker in Docker](temporal.md#running-a-worker-in-docker).
 
 ### Ports

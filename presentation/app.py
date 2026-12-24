@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from business.workers.legal_advice_worker import create_legal_advice_worker
 from business.workers.process_pdf_worker import create_process_pdf_worker
 from presentation.auth import let_in, warn_if_open, warn_if_unclaimed
 from presentation.routes.accounts import router as accounts_router
@@ -45,11 +46,11 @@ class FreshStaticFiles(StaticFiles):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
-    Optionally runs the Temporal worker alongside the API.
+    Optionally runs both Temporal workers alongside the API.
 
     With RUN_WORKER_IN_API set, one process serves requests and executes
     workflows, which is convenient locally. In production leave it off and run
-    worker.py separately: a slow parse then cannot starve request handling, and
+    the workers separately: a slow parse then cannot starve request handling, and
     in-flight work survives an API restart.
     """
     settings = get_setting()
@@ -57,18 +58,19 @@ async def lifespan(app: FastAPI):
     await warn_if_unclaimed()
 
     if not settings.run_worker_in_api:
-        logger.info("worker not started in-process; run worker.py separately")
+        logger.info("worker not started in-process; run worker.py and the legal advice worker separately")
         yield
         tracing.flush()
         return
 
     # Failing here is deliberate: an API that was asked to host the worker but
-    # has none would accept uploads that nothing ever picks up.
-    worker = await create_process_pdf_worker()
+    # has none would accept uploads that nothing ever picks up. Both, for the same
+    # reason: with the PDF worker alone, a review waited for ever.
+    pdf_worker, legal_worker = await create_process_pdf_worker(), await create_legal_advice_worker()
 
-    logger.info("worker running inside the API on %r", worker.task_queue)
+    logger.info("workers running inside the API on %r and %r", pdf_worker.task_queue, legal_worker.task_queue)
 
-    async with worker:
+    async with pdf_worker, legal_worker:
         yield
 
     tracing.flush()

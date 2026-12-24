@@ -71,7 +71,9 @@ def http_errors(context: str):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except (TemporalConnectionError, RPCError) as exc:
         logger.error("temporal unreachable for %s: %s", context, exc)
-        raise HTTPException(status_code=503, detail=f"temporal unavailable: {exc}") from exc
+        raise HTTPException(
+            status_code=503, detail=f"Temporal did not answer: it is down, or no worker is running ({exc})"
+        ) from exc
     except (WorkflowExecutionError, WorkflowFailureError, ApplicationError) as exc:
         logger.exception("workflow failed for %s", context)
         raise HTTPException(status_code=500, detail=f"workflow failed: {exc}") from exc
