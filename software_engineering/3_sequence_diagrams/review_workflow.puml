@@ -11,7 +11,7 @@ participant "Temporal" as T
 box "business" #F1F8EE
   participant "LegalReviewWorkflow" as WF
   participant "activities" as Act
-  participant "review/evidence, merge_risks\nreview/citations" as Rules
+  participant "review/sentences, evidence,\nmerge_risks, citations" as Rules
 end box
 box "data" #FDF4E8
   participant "clients/llm" as LLM
@@ -33,9 +33,12 @@ loop each document, LEGAL_MAX_CONCURRENT_PDFS at once
     loop each batch, 4 at once
       WF -> Act : analyze_batch
       Act -> S3 : read the Markdown
-      Act -> LLM : complete_json(LEGAL_ADVICE)\nwith the definitions it needs
+      Act -> Rules : number_sentences
+      Act -> LLM : complete_json(LEGAL_ADVICE), with its schema\nand the definitions it needs
+      LLM --> Act : risks, each with the numbers of its sentences
+      Act -> Rules : passage: the words behind the numbers
       Act -> Rules : verify_risks: is each quote on its page?
-      loop at most 2 tries, while a check still fails
+      loop at most 2 tries, while a quote is not one passage of the text
         Act -> LLM : complete_json(CITATION_REFLECT):\nwhat went wrong, and only those corrected
         Act -> Rules : is the correction better? if not, keep the old one
       end

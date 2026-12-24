@@ -45,6 +45,16 @@ def test_a_number_that_is_one_off_is_moved_to_the_sentence_that_was_meant():
     assert numbered.passage(2, 2, "Tenant shall pay for repairs within ten days.") == (3, PAY)
 
 
+def test_a_number_that_is_far_off_is_corrected_only_when_the_words_are_nearly_there():
+    clauses = [
+        f"Clause {word} binds the tenant to something that costs it money every single year." for word in ("one", "two", "three")
+    ]
+    numbered = number_sentences(" ".join([PAY, *clauses, ROOF]))
+
+    assert numbered.passage(1, 2, "Tenant shall keep the roof in good repair, storm damage included") == (0, ROOF)
+    assert numbered.passage(1, 1, "The roof needs expert attention quickly, whatever that means") == (0, PAY)
+
+
 def test_a_lead_in_keeps_its_list():
     lead = "This Agreement may be terminated by Company immediately upon the occurrence of the following events:"
     listed = "(i) if Reseller ceases to do business, or (ii) if Reseller fails to cure a breach within fifteen days."

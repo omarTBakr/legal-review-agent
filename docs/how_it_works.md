@@ -88,10 +88,14 @@ with an answer is `human_approved`; advice that never needed a human is
 moment it is stored, so `GET /legal/{task_id}` returns finished documents under
 `results` while the rest of the review is still running.
 
-**Evidence.** Every risk must quote the passage it rests on, word for word,
-and give its page. Each page of a batch opens with a `<!-- page N -->` marker,
-so the model can cite real page numbers. The quote is then checked in code
-(`business/review/evidence.py`), not taken on trust. It counts as verified only if it
+**Evidence.** Every risk must rest on a passage of the contract. The model never
+copies that passage: every sentence it reads has a number, it answers with the
+numbers, and code takes the words and the page from there
+(`business/review/sentences.py`). When a number is off by one or two and a
+neighbour clearly says what the description says, the neighbour is quoted.
+Quotes are still checked in code (`business/review/evidence.py`), because an
+answer to a question, a hosted model that ignores the format or an older prompt
+can still bring a written one. A quote counts as verified only if it
 appears in the batch it came from, after both sides are normalized (case,
 whitespace, curly quotes, Markdown), or if a close fuzzy match covers 90% of
 it. The page where it was found replaces the page the model claimed. Quotes
@@ -106,6 +110,10 @@ part of one.
 than one batch. A reply may be up to `LLM_MAX_TOKENS` long (default 16000),
 which leaves room for a batch with many risks,
 and a call may take up to `LLM_TIMEOUT_SECONDS` (default 300).
+
+The reply has to fit a schema (`business/prompts/schemas.py`), which NVIDIA and
+Ollama enforce while the model writes. A hosted model that refuses schemas is
+asked for plain JSON instead.
 
 A reply cut off at the token limit is an error, not something to salvage:
 repairing it would silently drop every risk the model had not written yet.

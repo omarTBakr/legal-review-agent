@@ -23,6 +23,8 @@ MAX_SENTENCES = 15
 # how far off a number may be, and how clearly another sentence has to fit better
 NEAR = 2
 POOR_FIT, GOOD_FIT, CLEARLY_BETTER = 0.3, 0.5, 0.3
+# a sentence further away has to say it nearly outright
+FAR_FIT = 0.6
 
 # "19" and "Page 16 of 80" are not sentences
 _PAGE_NUMBER = re.compile(r"\W*(?:page\s*)?\d+(?:\s*(?:of|/)\s*\d+)?\W*", re.IGNORECASE)
@@ -57,50 +59,55 @@ class Numbered:
             return None
         if not 1 <= first <= last <= len(self.sentences):
             # in a long paragraph the model may count on past the last number
-            meant = self._meant(about)
+            meant = self._meant(about, GOOD_FIT)
             if meant is None:
                 return None
             first = last = meant
 
-        if first == last and about:
-            first, last = self._aimed(first, about)
+        elif about:
+            first, last = self._aimed(first, last, about)
         last = min(last, first + MAX_SENTENCES - 1)
         page, start, _ = self.sentences[first - 1]
         words = PAGE_MARKER_PATTERN.sub(" ", self.source[start : self.sentences[last - 1][2]])
 
         return page, words.strip()
 
-    def _fitting(self, about: str) -> Callable[[int], float]:
-        """How much of what is said about a sentence is in it, for a sentence's number."""
+    def _fitting(self, about: str) -> Callable[[int, int], float]:
+        """How much of `about` is in a range of sentences."""
         wanted = set(_WORD.findall(about.lower()))
 
-        def fit(place: int) -> float:
-            _, start, end = self.sentences[place - 1]
+        def fit(first: int, last: int) -> float:
+            start, end = self.sentences[first - 1][1], self.sentences[last - 1][2]
             return len(wanted & set(_WORD.findall(self.source[start:end].lower()))) / max(1, len(wanted))
 
         return fit
 
-    def _meant(self, about: str) -> int | None:
+    def _meant(self, about: str, enough: float) -> int | None:
         """The sentence that says what `about` says, when there is one."""
         fit = self._fitting(about)
-        best = max(range(1, len(self.sentences) + 1), key=fit, default=0)
+        best = max(range(1, len(self.sentences) + 1), key=lambda place: fit(place, place), default=0)
 
-        return best if best and fit(best) >= GOOD_FIT else None
+        return best if best and fit(best, best) >= enough else None
 
-    def _aimed(self, number: int, about: str) -> tuple[int, int]:
-        """The range a single number was meant to give: itself, a neighbour, or both when it introduces a list."""
+    def _aimed(self, first: int, last: int, about: str) -> tuple[int, int]:
+        """The range that was meant: the one given, a neighbour, both when it introduces a list, or one far away."""
         fit = self._fitting(about)
-        around = range(max(1, number - NEAR), min(len(self.sentences), number + NEAR) + 1)
-        here = fit(number)
-        best = max(
-            (place for place in around if place != number), key=lambda place: (fit(place), -abs(place - number)), default=number
-        )
-        if here >= POOR_FIT or fit(best) < GOOD_FIT or fit(best) - here < CLEARLY_BETTER:
-            return number, number
+        here = fit(first, last)
+        if here >= POOR_FIT:
+            return first, last
 
-        introduces = best > number and self.source[: self.sentences[number - 1][2]].endswith(":")
+        around = [
+            place
+            for place in range(max(1, first - NEAR), min(len(self.sentences), last + NEAR) + 1)
+            if not first <= place <= last
+        ]
+        near = max(around, key=lambda place: (fit(place, place), -abs(place - first)), default=0)
+        if near and fit(near, near) >= max(GOOD_FIT, here + CLEARLY_BETTER):
+            introduces = near > last and self.source[: self.sentences[last - 1][2]].endswith(":")
+            return (first, near) if introduces else (near, near)
 
-        return (number, best) if introduces else (best, best)
+        far = self._meant(about, max(FAR_FIT, here + CLEARLY_BETTER))
+        return (far, far) if far else (first, last)
 
 
 def number_sentences(markdown: str) -> Numbered:

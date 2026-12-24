@@ -90,13 +90,21 @@ package "documents" {
 }
 
 package "review" {
+  class sentences <<module>> {
+    number_sentences() : Numbered
+    ask_for_risks()
+  }
+  class Numbered {
+    text, source, sentences
+    passage(first, last, about)
+  }
   class evidence <<module>> {
     verify_risks()
     carry_verification()
   }
   class citations <<package>> {
     cite_well()
-    problems_of()
+    problem_of()
     reflect()
     look_up()
   }
@@ -196,6 +204,10 @@ ProcessPdfWorkflow ..> activities
 activities ..> pymupdf_parser
 activities ..> batching
 activities ..> citations
+activities ..> sentences
+reading ..> sentences
+sentences ..> Numbered
+sentences ..> prompts : schema
 activities ..> reading
 reading ..> citations
 citations ..> evidence

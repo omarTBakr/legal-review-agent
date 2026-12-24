@@ -56,6 +56,7 @@ package "schemas" {
   class Prompt {
     system, user_template
     version, expects_json
+    schema, cites_by_number
     render(variables)
   }
   class Account {

@@ -273,6 +273,16 @@ lawyers marked, and 10 about a clause the contract does not have. Code checks wh
 model and whether the answer cites its page. The judge model decides whether the answer is right, and whether it says
 anything that is not in the text it looked up.
 
+| 40 held-out questions, answered by the 120B | Search as shipped | With the reranker |
+|---|---|---|
+| Right answer | 36 of 40 | 37 of 40 |
+| Everything it says is in the text it read | 39 of 40 | 40 of 40 |
+| The marked passage reached the model | 28 of 30 | 29 of 30 |
+| The answer cites the passage's page | 27 of 30 | 28 of 30 |
+
+One question more or less is chance at this size, so the reranker stays off. The judge is a smaller model than the one
+that answers.
+
 ```bash
 uv run python -m evaluation.chat.run                          # search as configured
 RERANKER_ENABLED=true uv run python -m evaluation.chat.run    # the same questions, with the reranker
