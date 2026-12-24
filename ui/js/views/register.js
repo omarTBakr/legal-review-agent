@@ -11,7 +11,7 @@ import { fetchRegister } from "../api.js";
 import { byId, el } from "../dom.js";
 import { displayName, plural } from "../format.js";
 import { severityRank } from "../labels.js";
-import { severityBar } from "./severity.js";
+import { foldedCount, severityBar } from "./severity.js";
 
 const BANDS = ["critical", "high", "medium", "low"];
 
@@ -102,7 +102,7 @@ function render() {
         { class: "register-filters" },
         el("span", { class: "muted small" }, "Show at least:"),
         ...BANDS.slice(0, 3).map((band) => filterButton(band, band)),
-        // a plain button, not a filter: "Clear" is an action, and giving it
+        // a plain button, not a filter: "Show all" is an action, and giving it
         // aria-pressed would tell a screen reader it is a fourth active filter
         floor
           ? el(
@@ -115,7 +115,7 @@ function render() {
                   render();
                 },
               },
-              "Clear",
+              "Show all",
             )
           : null,
       ),
@@ -141,6 +141,8 @@ export async function showRegister(projectId) {
 
   try {
     loaded = await fetchRegister(projectId);
+    // a long register opens on what is serious; "Show all" is beside the filters
+    floor = foldedCount(loaded.counts) ? "high" : "";
   } catch (error) {
     byId("main").replaceChildren(
       el(
