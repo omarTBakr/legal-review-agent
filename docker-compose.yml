@@ -1,6 +1,6 @@
 # The database: vectors of the contracts' clauses.
 #
-#   docker compose up -d            start it
+#   docker compose up -d --wait     start it, and wait until it is ready
 #   uv run alembic upgrade head     create or update the tables
 #
 # Bound to this machine only, on 5434 so a PostgreSQL you already run keeps 5432.
