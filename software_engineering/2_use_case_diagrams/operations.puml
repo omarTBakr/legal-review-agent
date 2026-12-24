@@ -1,0 +1,35 @@
+@startuml
+!include ../_style.iuml
+title Operations and evaluation
+left to right direction
+
+actor Operator
+actor Developer
+rectangle "Running it" {
+  usecase "Start the API\n(main.py)" as Api
+  usecase "Start the PDF worker\n(worker.py)" as W1
+  usecase "Start the legal worker\n(business.workers.legal_advice_worker)" as W2
+  usecase "Create the tables\n(alembic upgrade head)" as Tables
+  usecase "Switch tracing on\n(scripts/setup_langfuse.py)" as Trace
+}
+rectangle "Measuring it" {
+  usecase "Fixture suite\n(evaluation.fixtures.run)" as Fixtures
+  usecase "CUAD run\n(evaluation.run)" as Cuad
+  usecase "Search comparison\n(evaluation.retrieval.run)" as Search
+}
+rectangle "Changing it safely" {
+  usecase "Capture a history\n(scripts/capture_history.py)" as Capture
+  usecase "Replay histories, check the tiers\n(pytest)" as Tests
+}
+Operator --> Api
+Operator --> W1
+Operator --> W2
+Operator --> Tables
+Operator --> Trace
+Developer --> Fixtures
+Developer --> Cuad
+Developer --> Search
+Developer --> Capture
+Developer --> Tests
+Tests ..> Capture : uses
+@enduml

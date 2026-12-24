@@ -1,0 +1,42 @@
+@startuml
+!include ../_style.iuml
+title Epic 2 — Projects and rounds
+
+rectangle "Projects and rounds" {
+  card US2_1 [
+    **US-2.1  Keep a client's reviews together**
+    As a //lawyer//, I want a project per client,
+    so that its contracts, reviews and questions are in one place.
+    ----
+    * A project has a name, and optionally a description and an e-mail address.
+    * A review can be read back after Temporal has dropped the workflow's history.
+  ]
+  card US2_2 [
+    **US-2.2  See every risk of a client**
+    As a //lawyer//, I want one register of all risks in a project, worst first,
+    so that I know what to negotiate first.
+    ----
+    * Rounds that a later review replaced are left out unless I ask for them.
+    * It can be limited to a minimum severity.
+  ]
+  card US2_3 [
+    **US-2.3  Compare two rounds**
+    As a //lawyer//, I want to know what the other side changed,
+    so that I only read what is new.
+    ----
+    * Each risk is fixed, better, unchanged, worse or new.
+    * Risks are paired by the words they quote. No model is called, so the answer is always the same.
+  ]
+  card US2_4 [
+    **US-2.4  Hand the result over**
+    As a //lawyer//, I want the PDF with the risks highlighted, and a report by e-mail,
+    so that a colleague can read it without this tool.
+    ----
+    * A risk that cannot be placed on its page is listed on an extra page.
+    * A mail server that is down does not fail the review.
+  ]
+}
+US2_1 -[hidden]down- US2_2
+US2_2 -[hidden]down- US2_3
+US2_3 -[hidden]down- US2_4
+@enduml

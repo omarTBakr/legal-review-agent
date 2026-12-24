@@ -1,0 +1,39 @@
+@startuml
+!include ../_style.iuml
+title Chat and voice
+left to right direction
+
+actor Lawyer
+rectangle "business/use_cases/chat.py" {
+  usecase "Ask a question\n(prepare_question,\nanswer_question, store_turn)" as Ask
+  usecase "Read the thread\n(chat_thread)" as Thread
+  usecase "Replay a recording\n(recording)" as Replay
+}
+rectangle "business/use_cases/voice.py" {
+  usecase "Dictate a question\n(transcribe_question)" as Dictate
+  usecase "Hear an answer\n(speak_answer)" as Hear
+}
+rectangle "business/chat/tools.py" {
+  usecase "search_contracts" as T1
+  usecase "read_page" as T2
+  usecase "list_risks" as T3
+  usecase "look_up_playbook" as T4
+  usecase "compare_rounds" as T5
+}
+actor "Language model" as LLM <<service>>
+actor "Voice service" as VS <<service>>
+
+Lawyer --> Ask
+Lawyer --> Thread
+Lawyer --> Replay
+Lawyer --> Dictate
+Lawyer --> Hear
+Ask --> LLM
+T1 ..> Ask : <<extend>>
+T2 ..> Ask : <<extend>>
+T3 ..> Ask : <<extend>>
+T4 ..> Ask : <<extend>>
+T5 ..> Ask : <<extend>>
+Dictate --> VS
+Hear --> VS
+@enduml

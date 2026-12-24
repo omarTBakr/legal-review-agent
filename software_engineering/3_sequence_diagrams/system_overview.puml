@@ -1,0 +1,64 @@
+@startuml
+!include ../_style.iuml
+title Whole system — from a PDF to an answered question
+autonumber
+
+actor Lawyer
+box "presentation" #EEF3FB
+  participant "UI and API" as API
+end box
+box "business" #F1F8EE
+  participant "use_cases" as UC
+  participant "workflow and\nactivities" as WF
+  participant "chat agent" as Agent
+end box
+box "data" #FDF4E8
+  participant "storage\n(bucket)" as S3
+  participant "database\n(clauses)" as DB
+  participant "clients/llm" as LLM
+end box
+participant "Temporal" as T
+
+== Submit ==
+Lawyer -> API : PDFs, project
+API -> UC : submit_review
+UC -> S3 : store the PDFs
+UC -> T : start the workflow
+API --> Lawyer : 202, task_id
+
+== Review ==
+T -> WF : run on the legal worker
+WF -> S3 : read the PDFs, store their text
+WF -> DB : index the clauses
+WF -> LLM : find risks, batch by batch
+WF -> WF : check every quote against its page
+WF -> S3 : store the advice
+
+== Follow, and answer the reviewer ==
+Lawyer -> API : GET /legal/{task_id}
+API -> UC : review_state
+UC -> T : status, progress, open questions
+API --> Lawyer : progress, or awaiting_human
+opt a question is open
+  Lawyer -> API : the answer
+  API -> UC : answer_reviewer
+  UC -> T : signal
+  T -> WF : go on
+  WF -> LLM : revise
+  WF -> S3 : store the advice
+end
+
+== Use the result ==
+Lawyer -> API : ask a question
+API -> UC : prepare_question, answer_question
+UC -> Agent : answer_with_tools
+Agent -> LLM : question and tools
+Agent -> DB : search the clauses
+Agent -> S3 : pages and risks
+API --> Lawyer : the answer, with its pages
+UC -> S3 : store the turn
+Lawyer -> API : register, or compare two rounds
+API -> UC : project_register, compare_reviews
+UC -> S3 : read the stored advice
+API --> Lawyer : risks worst first, or what changed
+@enduml

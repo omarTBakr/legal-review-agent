@@ -1,0 +1,134 @@
+@startuml
+!include ../_style.iuml
+title data — what reaches outside
+
+package "clients.llm" {
+  abstract class LLMInterface {
+    {abstract} complete(prompt) : str
+    stream(prompt)
+    converse(messages, tools)
+    complete_json(prompt) : dict
+  }
+  abstract class OpenAICompatibleLLM
+  class OpenRouterLLM
+  class NvidiaLLM
+  class OllamaLLM
+  class TracedLLM
+  class "factory" as LF <<module>> {
+    get_llm(provider) : LLMInterface
+  }
+  class ToolSpec
+  class ToolCall
+  class ChatMessage
+}
+LLMInterface <|-- OpenAICompatibleLLM
+OpenAICompatibleLLM <|-- OpenRouterLLM
+OpenAICompatibleLLM <|-- NvidiaLLM
+LLMInterface <|-- OllamaLLM
+LLMInterface <|-- TracedLLM
+TracedLLM o-- LLMInterface : wraps one
+LF ..> LLMInterface : builds
+LLMInterface ..> ChatMessage
+LLMInterface ..> ToolSpec
+ChatMessage o-- ToolCall
+
+package "clients.voice" {
+  interface ASRInterface {
+    transcribe(audio, language)
+  }
+  interface TTSInterface {
+    speak(text, voice, language)
+    speak_timed(text, voice, language)
+  }
+  class VoiceService
+  class "factory" as VF <<module>> {
+    get_asr()
+    get_tts()
+  }
+}
+ASRInterface <|.. VoiceService
+TTSInterface <|.. VoiceService
+VF ..> VoiceService : builds
+
+package "clients" {
+  class OllamaEmbedder {
+    index_name
+    embed_passages(texts)
+    embed_question(text)
+  }
+  class mailer <<module>> {
+    send_email()
+  }
+  class temporal_client <<module>> {
+    get_temporal_client() : Client
+  }
+}
+
+package "storage" {
+  class s3 <<module>> {
+    upload_s3_file()
+    download_s3_file()
+    download_s3_bytes()
+    list_s3_keys()
+    delete_s3_file()
+  }
+  class projects <<module>> {
+    save_project()
+    get_project()
+    list_projects()
+    record_review()
+    read_review()
+    list_reviews()
+  }
+  class advice_store <<module>> {
+    advice_key(), markdown_key()
+    read_advice() : LegalAdvice
+    read_markdown()
+  }
+  class chat_store <<module>> {
+    read_thread() : ChatThread
+    append_turn()
+    save_thread()
+  }
+  class audio_store <<module>> {
+    store_audio(), read_audio()
+    store_timings(), read_timings()
+  }
+}
+projects ..> s3
+advice_store ..> s3
+chat_store ..> s3
+audio_store ..> s3
+chat_store ..> projects
+audio_store ..> projects
+audio_store ..> chat_store
+
+package "database" {
+  class engine <<module>> {
+    get_engine() : Engine
+  }
+  class "contract_chunks" as T <<table>> {
+    id, project_id, pdf_key
+    chunk_index, page, heading, content
+    embedding_model, embedding : Vector
+  }
+  class ChunkStore {
+    replace(), indexed()
+    load() : StoredChunk[]
+    nearest() : ids
+  }
+  class StoredChunk
+  class IdempotencyStore <<SQLite>> {
+    claim(key, fingerprint) : SubmissionClaim
+    complete()
+    remove()
+  }
+  class SubmissionClaim
+}
+ChunkStore ..> engine
+ChunkStore ..> T
+ChunkStore ..> StoredChunk
+IdempotencyStore ..> SubmissionClaim
+LLMInterface -[hidden]down- ASRInterface
+VoiceService -[hidden]down- s3
+@enduml

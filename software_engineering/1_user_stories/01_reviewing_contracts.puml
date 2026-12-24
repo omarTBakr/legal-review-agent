@@ -1,0 +1,43 @@
+@startuml
+!include ../_style.iuml
+title Epic 1 — Reviewing contracts
+
+rectangle "Reviewing contracts" {
+  card US1_1 [
+    **US-1.1  Submit several contracts at once**
+    As a //lawyer//, I want to upload several PDFs in one go,
+    so that a whole deal is reviewed together.
+    ----
+    * The answer is a 202 with a task id, before any model is called.
+    * A file that is not a PDF, is empty or is too large is refused, and nothing of the request is kept.
+    * Sending the same Idempotency-Key again returns the same task and starts nothing.
+  ]
+  card US1_2 [
+    **US-1.2  Trust what is reported**
+    As a //lawyer//, I want every risk to quote the contract and name the page,
+    so that I can check it without reading the document again.
+    ----
+    * Code looks for each quote in the page text; one that is not there is marked unverified.
+    * Risks have a severity, a category and a recommended action, worst first.
+  ]
+  card US1_3 [
+    **US-1.3  Answer the reviewer's question**
+    As a //lawyer//, I want to be asked when the document lacks a fact,
+    so that the review does not guess.
+    ----
+    * The status is awaiting_human, with the question.
+    * The answer revises that document only; the others keep moving meanwhile.
+    * With no answer in time, the draft is kept and marked as not reviewed by a person.
+  ]
+  card US1_4 [
+    **US-1.4  Follow and stop a review**
+    As a //lawyer//, I want to see each document's progress and be able to cancel,
+    so that I can read the first results while the rest are running.
+    ----
+    * A finished document's risks are shown before the whole review is done.
+  ]
+}
+US1_1 -[hidden]down- US1_2
+US1_2 -[hidden]down- US1_3
+US1_3 -[hidden]down- US1_4
+@enduml

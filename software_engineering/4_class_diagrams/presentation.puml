@@ -1,0 +1,94 @@
+@startuml
+!include ../_style.iuml
+title presentation — what faces the user
+
+package "presentation" {
+  class "app" as App <<module>> {
+    app : FastAPI
+    lifespan(app)
+    main()
+  }
+  class FreshStaticFiles {
+    file_response(...)
+  }
+  class "auth" as Auth <<module>> {
+    require_api_key(x_api_key)
+    warn_if_open(settings)
+    key_matches(offered, expected)
+  }
+  class "http_errors" as Errors <<module>> {
+    http_errors(context)
+  }
+  package "routes" {
+    class "legal" as RLegal <<router>> {
+      submit()
+      review_status()
+      respond()
+      cancel()
+      annotated()
+    }
+    class "process" as RProcess <<router>> {
+      process()
+      process_status()
+      process_cancel()
+    }
+    class "projects" as RProjects <<router>> {
+      create()
+      index()
+      detail()
+      register()
+      compare()
+      review()
+    }
+    class "chat" as RChat <<router>> {
+      thread()
+      ask()
+      ask_streaming()
+      audio()
+    }
+    class "voice" as RVoice <<router>> {
+      transcribe()
+      speak()
+      timings()
+    }
+  }
+  package "responses" {
+    class "legal" as PLegal <<module>> {
+      accepted_response()
+      running_response()
+      completed_response()
+      status_response()
+      answer_accepted_response()
+    }
+    class "process" as PProcess <<module>> {
+      accepted_response()
+      completed_response()
+      status_response()
+    }
+  }
+}
+
+package "business.use_cases" as UC {
+  class legal_reviews <<module>>
+  class pdf_processing <<module>>
+  class "projects" as UProjects <<module>>
+  class "chat" as UChat <<module>>
+  class "voice" as UVoice <<module>>
+}
+
+App ..> FreshStaticFiles : mounts ui/
+App ..> Auth : on every router
+App ..> RProcess
+App ..> RLegal
+App ..> RProjects
+App ..> RChat
+App ..> RVoice
+RLegal ..> PLegal
+RProcess ..> PProcess
+RProcess ..> pdf_processing
+RLegal ..> legal_reviews
+RProjects ..> UProjects
+RChat ..> UChat
+RVoice ..> UVoice
+note bottom of Errors : Every route runs inside http_errors:\nour exceptions become status codes here.
+@enduml
