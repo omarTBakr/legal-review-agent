@@ -9,6 +9,10 @@ class ChatTurn:
     answer: str
     # "<pdf_key> p. 7" for each page the answer was drawn from
     citations: list[str] = field(default_factory=list)
+    # what was looked up to answer it, one line each
+    steps: list[str] = field(default_factory=list)
+    # pages the answer cites that were never read: citations to check by hand
+    unread_pages: list[int] = field(default_factory=list)
     asked_at: str = ""
     # whether the question arrived as speech, which is worth knowing when a
     # transcription turns out to have misheard something
@@ -22,6 +26,8 @@ class ChatTurn:
             "question": self.question,
             "answer": self.answer,
             "citations": list(self.citations),
+            "steps": list(self.steps),
+            "unread_pages": list(self.unread_pages),
             "asked_at": self.asked_at,
             "spoken": self.spoken,
             "question_audio": self.question_audio,
@@ -34,6 +40,8 @@ class ChatTurn:
             question=str(raw.get("question", "")),
             answer=str(raw.get("answer", "")),
             citations=[str(item) for item in raw.get("citations", [])],
+            steps=[str(item) for item in raw.get("steps", [])],
+            unread_pages=[int(item) for item in raw.get("unread_pages", [])],
             asked_at=str(raw.get("asked_at", "")),
             spoken=bool(raw.get("spoken", False)),
             question_audio=str(raw.get("question_audio", "")),

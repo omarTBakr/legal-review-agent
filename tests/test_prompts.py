@@ -90,6 +90,7 @@ LOCKED = {
     "merge_advice v2": "fd3b23ad5a81cd5a",
     "human_followup v1": "d09de29f998ec371",
     "review_chat v1": "e80fca82486ed036",
+    "project_chat v1": "b0e0d83622eb3bb7",
 }
 
 

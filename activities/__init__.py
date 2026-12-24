@@ -10,6 +10,7 @@ from activities.cleanup_scratch import cleanup_scratch
 from activities.download_md import download_md
 from activities.download_pdf import download_pdf
 from activities.human_followup import human_followup
+from activities.index_document import index_document
 from activities.merge_advice import merge_advice
 from activities.parse_pdf import parse_pdf
 from activities.send_report import send_report
@@ -25,6 +26,7 @@ PDF_ACTIVITIES = [upload_pdf, download_pdf, parse_pdf, upload_md, download_md]
 LEGAL_ACTIVITIES = [
     download_pdf,
     split_pages,
+    index_document,
     analyze_batch,
     merge_advice,
     human_followup,
@@ -36,6 +38,7 @@ LEGAL_ACTIVITIES = [
 # every activity, for a worker that serves both queues
 ALL_ACTIVITIES = PDF_ACTIVITIES + [
     split_pages,
+    index_document,
     analyze_batch,
     merge_advice,
     human_followup,

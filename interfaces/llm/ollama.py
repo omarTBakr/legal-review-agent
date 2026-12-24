@@ -25,12 +25,13 @@ whole `num_predict` budget and the reply came back **empty** with
 """
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 
 import httpx
 
-from exceptions.llm import LLMError, LLMResponseError, LLMTimeoutError
+from exceptions.llm import LLMError, LLMResponseError, LLMTimeoutError, ToolsNotSupportedError
 from interfaces.llm.interface import LLMInterface
+from interfaces.llm.messages import ChatMessage, ToolCall, ToolSpec
 from prompts.prompt import Prompt
 from utils.config import Settings
 from utils.logger import get_logger
@@ -163,6 +164,74 @@ class OllamaLLM(LLMInterface):
             raise LLMTimeoutError(f"{self.model} did not answer within {self._timeout}s") from exc
         except httpx.HTTPError as exc:
             raise LLMError(f"could not reach Ollama at {self._settings.ollama_base_url}: {exc}") from exc
+
+    async def converse(
+        self, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = (), name: str = "chat"
+    ) -> AsyncIterator[str | ToolCall]:
+        """A streamed turn. Ollama sends a tool call whole, with its arguments already an object."""
+        payload = {
+            "model": self.model,
+            "messages": [self._message(message) for message in messages],
+            "stream": True,
+            "think": self._settings.ollama_think,
+            "options": {
+                "num_ctx": self._settings.ollama_context_tokens,
+                "num_predict": self._settings.llm_max_tokens,
+                "temperature": self._settings.llm_temperature,
+            },
+        }
+        if tools:
+            payload["tools"] = [tool.to_dict() for tool in tools]
+
+        logger.info("asking %s for %s, %d message(s)", self.model, name, len(messages))
+        calls = 0
+
+        try:
+            async with self._http().stream("POST", CHAT_PATH, json=payload) as response:
+                if response.status_code >= 400:
+                    await response.aread()
+                    if tools and response.status_code == 400 and "support tools" in response.text:
+                        raise ToolsNotSupportedError(f"{self.model} cannot call tools")
+                    self._raise_for(response)
+
+                async for line in response.aiter_lines():
+                    chunk = self._chunk_of(line)
+                    if chunk:
+                        yield chunk
+                    for function in self._calls_of(line):
+                        arguments = function.get("arguments")
+                        # Ollama names no ids; one is needed to tie the result to the call
+                        yield ToolCall(
+                            f"call-{len(messages)}-{calls}",
+                            str(function.get("name") or ""),
+                            arguments if isinstance(arguments, dict) else None,
+                        )
+                        calls += 1
+        except httpx.TimeoutException as exc:
+            raise LLMTimeoutError(f"{self.model} did not answer within {self._timeout}s") from exc
+        except httpx.HTTPError as exc:
+            raise LLMError(f"could not reach Ollama at {self._settings.ollama_base_url}: {exc}") from exc
+
+    @staticmethod
+    def _message(message: ChatMessage) -> dict:
+        body: dict = {"role": message.role, "content": message.content}
+        if message.tool_calls:
+            body["tool_calls"] = [
+                {"function": {"name": call.name, "arguments": call.arguments or {}}} for call in message.tool_calls
+            ]
+        if message.tool_name:
+            body["tool_name"] = message.tool_name
+
+        return body
+
+    @staticmethod
+    def _calls_of(line: str) -> list[dict]:
+        """The tools one streamed object asks for."""
+        try:
+            calls = (json.loads(line or "{}").get("message") or {}).get("tool_calls") or []
+            return [call.get("function") or {} for call in calls]
+        except (ValueError, AttributeError, TypeError):
+            return []
 
     @staticmethod
     def _chunk_of(line: str) -> str:

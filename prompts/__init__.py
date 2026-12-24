@@ -19,6 +19,7 @@ from prompts.legal_advice_v1 import PROMPT as LEGAL_ADVICE_V1
 from prompts.legal_advice_v2 import PROMPT as LEGAL_ADVICE_V2
 from prompts.merge_advice_v1 import PROMPT as MERGE_ADVICE_V1
 from prompts.merge_advice_v2 import PROMPT as MERGE_ADVICE_V2
+from prompts.project_chat import PROMPT as PROJECT_CHAT_PROMPT
 from prompts.prompt import Prompt
 from prompts.review_chat import PROMPT as REVIEW_CHAT_PROMPT
 
@@ -28,6 +29,7 @@ _PROMPTS = {
     PromptName.MERGE_ADVICE: (MERGE_ADVICE_V1, MERGE_ADVICE_V2),
     PromptName.HUMAN_FOLLOWUP: (HUMAN_FOLLOWUP_PROMPT,),
     PromptName.REVIEW_CHAT: (REVIEW_CHAT_PROMPT,),
+    PromptName.PROJECT_CHAT: (PROJECT_CHAT_PROMPT,),
 }
 
 

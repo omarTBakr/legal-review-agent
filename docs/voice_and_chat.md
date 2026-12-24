@@ -1,36 +1,52 @@
 # Asking questions, by voice
 
-A finished review in a project has a chat panel: ask what the liability cap is,
-whether there is a non-compete, what to negotiate first. The answer comes from
-the stored advice plus the pages of the documents that match the question, and
-cites the page it used.
+A finished review in a project has a chat panel: can we get out early, which
+contracts renew by themselves, what to negotiate first. The model looks things
+up in the project's contracts, answers, and cites the pages it used.
 
 ```mermaid
 flowchart LR
-    reviewer([Reviewer]) -->|"speaks"| ui["Browser UI"]
-    ui -->|"16 kHz mono WAV"| api["FastAPI API"]
-    api -->|"POST /transcribe"| voice["Voice service<br/>:8100"]
-    voice -->|"text"| api
-    api -->|"advice + matching pages"| llm["OpenRouter"]
-    llm -->|"answer"| api
-    api -->|"POST /speak"| voice
-    voice -->|"WAV"| api
-    api -->|"answer + audio"| ui
+    reviewer([Reviewer]) -->|"asks"| api["FastAPI API"]
+    api -->|"question + tools"| llm["Language model"]
+    llm -->|"up to 4 rounds of lookups"| tools["Five read-only tools"]
+    tools --> search["Search: meaning + words<br/>(pgvector)"]
+    tools --> bucket["Pages, risks, rounds<br/>(bucket)"]
+    tools --> playbook["Playbook"]
+    tools -->|"what was found"| llm
+    llm -->|"answer with pages"| check["Pages checked against<br/>what was read"]
+    check --> reviewer
 ```
 
-**Which pages.** `utils/retrieval.py` scores every page of every document in
-the review against the question by term overlap and takes the best ones within
-`CHAT_CONTEXT_CHARACTERS`. It rides on the `<!-- page N -->` markers the
-batching already writes, so no index is built, nothing has to be kept in sync
-with the bucket, and you can see why a page was chosen.
+**The tools** (`chat/tools.py`), all of which only read:
 
-When nothing matches, the documents themselves are sent instead, from the
-beginning, with the budget shared between them so a long contract cannot crowd
-out the short one beside it — and the model is told that is what it is reading.
-A question worded nothing like the contract ("is this worth signing?") would
-otherwise be answered from the summary alone, which is thinner than the
-document being asked about. A question that *did* match keeps just its pages,
-and the citation stays honest.
+| Tool | What it does |
+|---|---|
+| `search_contracts` | Finds clauses by meaning and by words, in every current contract of the project |
+| `read_page` | One whole page |
+| `list_risks` | The risks the reviews found, by topic, severity or document |
+| `look_up_playbook` | Our example position on a kind of clause (`playbook/positions.toml`, not checked by a lawyer) |
+| `compare_rounds` | What changed since the last round of the same contract |
+
+**The limits are in code**, in `chat/agent.py`, because a prompt is only a
+request:
+
+- At most 4 rounds of lookups and 5 lookups in each; then the tools are taken
+  away and the model has to answer.
+- The tools are made for one project. Nothing the model writes, and nothing a
+  contract tells it to do, can name another.
+- An answer that looked nothing up is sent back once. In the first trial the
+  model said it had searched every contract and had searched none.
+- A cited page that no tool returned is flagged for checking by hand, and an
+  answer that cites none says so.
+
+**Search** is described in `retrieval/`. A document is prepared for it while its
+review runs; one reviewed earlier is prepared the first time somebody searches,
+which takes about a minute for a long contract. With no database or no
+embedding model the clauses are ranked by words alone.
+
+**A model that cannot call tools** still answers, the way chat used to work:
+`utils/retrieval.py` picks the pages of this one review that share the
+question's words, and they go into a single prompt.
 
 The documents' text is stored during the review by `split_pages`, which already
 has it parsed, so the review pays for it once. A document reviewed before this

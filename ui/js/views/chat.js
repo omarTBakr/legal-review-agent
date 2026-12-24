@@ -14,7 +14,7 @@
 import { askStreaming, fetchThread, storedAudio, storedTimings, synthesize } from "../api.js";
 import { Player } from "../audio.js";
 import { el, setBusy, showInlineError } from "../dom.js";
-import { displayName, relativeDate } from "../format.js";
+import { displayName, plural, relativeDate } from "../format.js";
 import { dictationButton } from "./dictation.js";
 import { Reading, splitIntoWords } from "./reading.js";
 
@@ -69,7 +69,7 @@ export function chatPanel(projectId, taskId) {
   const empty = el(
     "p",
     { class: "muted small chat-empty" },
-    "Ask about these documents — what the cap is, whether there is a non-compete, what to negotiate first. Answers come from the review and the pages themselves.",
+    "Ask about any contract in this project: can we get out early, which ones renew by themselves, what to negotiate first. Each answer shows what was looked up and the pages it used.",
   );
   const error = el("p", { class: "form-error", role: "alert", hidden: true });
   const status = el("span", { class: "muted small", role: "status" });
@@ -219,13 +219,35 @@ function askedRow(turn) {
 
 function answeredRow(room, turn, index) {
   const text = el("div", { class: "bubble answer" }, turn.answer || "");
+  const steps = stepList(turn.steps || []);
   const meta = el("div", { class: "muted small chat-meta" });
-  const row = el("li", { class: "chat-message from-agent" }, el("span", { class: "who" }, "Review"), text, meta);
+  const row = el("li", { class: "chat-message from-agent" }, el("span", { class: "who" }, "Review"), steps.node, text, meta);
 
   rememberAnswer(room, { turn, index, text });
   if (turn.answer) finish(room, { turn, index, text, meta });
 
-  return { row, text, meta };
+  return { row, text, meta, steps };
+}
+
+/** What was looked up for one answer: open while it is being written, then one line that opens. */
+function stepList(done) {
+  const summary = el("summary", {});
+  const items = el("ol", {});
+  const node = el("details", { class: "chat-steps muted small" }, summary, items);
+
+  const refresh = () => {
+    node.hidden = !items.children.length;
+    summary.textContent = `Looked up ${plural(items.children.length, "thing", "things")}`;
+  };
+  const add = (label) => {
+    items.append(el("li", {}, label));
+    refresh();
+  };
+
+  done.forEach(add);
+  refresh();
+
+  return { node, add };
 }
 
 /**
@@ -323,7 +345,14 @@ function finish(room, { turn, index, text, meta }) {
   // the string "null"
   const parts = [
     transport(room, { turn, index, text }),
-    el("span", {}, citationsOf(turn) || "No page matched; answered from the review"),
+    el("span", {}, citationsOf(turn) || "No page is cited; check this answer against the contract"),
+    turn.unread_pages?.length
+      ? el(
+          "span",
+          { class: "unverified", title: "The answer names a page that was not among those looked up." },
+          `Check p. ${turn.unread_pages.join(", ")} by hand`,
+        )
+      : null,
     turn.asked_at ? el("span", {}, relativeDate(turn.asked_at)) : null,
   ].filter(Boolean);
 
@@ -423,6 +452,7 @@ async function ask(room, { text, spoken, questionAudio }) {
   room.thread.append(askedRow({ question: text, spoken }), answer.row);
   room.empty.hidden = true;
   answer.text.classList.add("writing");
+  answer.steps.node.open = true;
   answer.row.scrollIntoView({ block: "nearest", behavior: "smooth" });
 
   setBusy(room.send, true, "Asking…");
@@ -433,6 +463,16 @@ async function ask(room, { text, spoken, questionAudio }) {
     const body = await askStreaming(room.projectId, room.taskId, text, {
       spoken,
       questionAudio,
+      onStatus: (doing) => {
+        // text that came before a lookup was thinking aloud, not the answer
+        answer.text.textContent = "";
+        room.status.textContent = doing;
+      },
+      onStep: (label) => {
+        answer.steps.add(label);
+        room.status.textContent = "Reading what was found…";
+        answer.row.scrollIntoView({ block: "nearest" });
+      },
       onDelta: (chunk) => {
         // the first words are the signal that it is working; everything after
         // that just keeps up
@@ -443,6 +483,7 @@ async function ask(room, { text, spoken, questionAudio }) {
     });
 
     room.counter.turns = body.turn_count;
+    answer.steps.node.open = false;
     finish(room, { turn: body.turn, index, text: answer.text, meta: answer.meta });
     setBusy(room.send, false);
 

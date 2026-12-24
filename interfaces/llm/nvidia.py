@@ -7,9 +7,12 @@ call the way OpenRouter is, and a refusal is a 401 for a bad key or a 429 for
 too many of them, both of which the base already reports.
 """
 
+from collections.abc import Sequence
+
 import httpx
 
 from exceptions.llm import LLMConfigurationError
+from interfaces.llm.messages import ChatMessage, ToolSpec
 from interfaces.llm.openai_compatible import OpenAICompatibleLLM
 from prompts.prompt import Prompt
 from utils.config import Settings
@@ -41,6 +44,12 @@ class NvidiaLLM(OpenAICompatibleLLM):
     def _payload(self, prompt: Prompt, **variables) -> dict:
         """The shared request, plus NVIDIA's own switch for reasoning models."""
         payload = super()._payload(prompt, **variables)
+        payload["chat_template_kwargs"] = {"enable_thinking": self._settings.nvidia_think}
+
+        return payload
+
+    def _conversation(self, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec]) -> dict:
+        payload = super()._conversation(messages, tools)
         payload["chat_template_kwargs"] = {"enable_thinking": self._settings.nvidia_think}
 
         return payload

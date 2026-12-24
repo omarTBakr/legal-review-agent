@@ -1,10 +1,11 @@
 import json
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 
 from json_repair import repair_json
 
-from exceptions.llm import LLMResponseError
+from exceptions.llm import LLMResponseError, ToolsNotSupportedError
+from interfaces.llm.messages import ChatMessage, ToolCall, ToolSpec
 from prompts.prompt import Prompt
 from utils.logger import get_logger
 
@@ -37,6 +38,19 @@ class LLMInterface(ABC):
         not "many".
         """
         yield await self.complete(prompt, **variables)
+
+    async def converse(
+        self, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = (), name: str = "chat"
+    ) -> AsyncIterator[str | ToolCall]:
+        """
+        One turn of a conversation in which the model may ask for tools.
+
+        Yields text as it is written and each tool call once it is whole. The
+        caller runs the tools and asks again with their results. A provider or a
+        model without tools raises ToolsNotSupportedError before yielding.
+        """
+        raise ToolsNotSupportedError(f"{type(self).__name__} cannot call tools")
+        yield ""  # makes this a generator, like the implementations
 
     async def complete_json(self, prompt: Prompt, **variables) -> dict:
         """

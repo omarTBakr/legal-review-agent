@@ -6,6 +6,7 @@ import pymupdf
 import pytest
 from botocore.exceptions import ClientError
 
+import chat.library
 import interfaces.llm.factory
 import interfaces.voice.factory
 import utils.config
@@ -53,6 +54,9 @@ def settings(tmp_path, monkeypatch):
         "OPENROUTER_MODEL": "test/model",
         "S3_LEGAL_ADVICE": "test-advice",
         "S3_PROJECTS": "test-projects",
+        # nothing answers on port 1: a test must not search a developer's own index
+        "DATABASE_URL": "postgresql+psycopg://none:none@127.0.0.1:1/none",
+        "OLLAMA_BASE_URL": "http://127.0.0.1:1",
         "LEGAL_TASK_QUEUE": "test-legal-queue",
         "LEGAL_MAX_CONCURRENT_PDFS": "2",
         "LEGAL_PAGES_PER_BATCH": "2",
@@ -69,6 +73,7 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setattr(interfaces.voice.factory, "_asr", {})
     monkeypatch.setattr(interfaces.voice.factory, "_tts", {})
     utils.review_context.clear_cache()
+    chat.library.clear_cache()
 
     return utils.config.get_setting()
 

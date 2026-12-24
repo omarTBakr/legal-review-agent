@@ -219,13 +219,14 @@ export function askQuestion(projectId, taskId, question, { spoken = false, quest
 }
 
 /**
- * Asks, and calls `onDelta` with the answer as it is written.
+ * Asks, and calls `onStep` with each thing looked up and `onDelta` with the
+ * answer as it is written.
  *
  * Resolves with the stored turn once the model has finished. A failure before
  * the first byte is an ApiError with a status, as everywhere else; one after
  * that arrives as an `error` event, because by then the 200 has been sent.
  */
-export async function askStreaming(projectId, taskId, question, { spoken = false, questionAudio = "", onDelta } = {}) {
+export async function askStreaming(projectId, taskId, question, { spoken = false, questionAudio = "", onDelta, onStep, onStatus } = {}) {
   let response;
   try {
     response = await fetch(endpoints.chatStream(projectId, taskId), {
@@ -268,6 +269,8 @@ export async function askStreaming(projectId, taskId, question, { spoken = false
       if (!event) continue;
 
       if (event.name === "delta" && onDelta) onDelta(event.payload.text || "");
+      if (event.name === "status" && onStatus) onStatus(event.payload.text || "");
+      if (event.name === "step" && onStep) onStep(event.payload.text || "");
       if (event.name === "error") throw new ApiError(0, event.payload.detail || "the answer stopped");
       if (event.name === "turn") finished = event.payload;
     }

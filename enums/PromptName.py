@@ -8,3 +8,4 @@ class PromptName(Enum):
     MERGE_ADVICE = "merge_advice"
     HUMAN_FOLLOWUP = "human_followup"
     REVIEW_CHAT = "review_chat"
+    PROJECT_CHAT = "project_chat"

@@ -15,7 +15,7 @@ refused rather than naming whichever class happened to be instantiated.
 
 import json
 from abc import abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 
 import httpx
 
@@ -24,8 +24,10 @@ from exceptions.llm import (
     LLMRateLimitError,
     LLMResponseError,
     LLMTimeoutError,
+    ToolsNotSupportedError,
 )
 from interfaces.llm.interface import LLMInterface
+from interfaces.llm.messages import ChatMessage, ToolCall, ToolSpec
 from prompts.prompt import Prompt
 from utils.config import Settings
 from utils.logger import get_logger
@@ -163,27 +165,100 @@ class OpenAICompatibleLLM(LLMInterface):
         except httpx.HTTPError as exc:
             raise LLMError(f"could not reach {self.vendor}: {exc}") from exc
 
+    def _conversation(self, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec]) -> dict:
+        """The request for `converse`. Separate from `_payload`, which renders a prompt."""
+        payload = {
+            "model": self.model,
+            "messages": [self._message(message) for message in messages],
+            "max_tokens": self._settings.llm_max_tokens,
+            "temperature": self._settings.llm_temperature,
+            "stream": True,
+        }
+        if tools:
+            payload["tools"] = [tool.to_dict() for tool in tools]
+
+        return payload
+
+    @staticmethod
+    def _message(message: ChatMessage) -> dict:
+        body: dict = {"role": message.role, "content": message.content}
+        if message.tool_calls:
+            body["tool_calls"] = [
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {"name": call.name, "arguments": json.dumps(call.arguments or {})},
+                }
+                for call in message.tool_calls
+            ]
+        if message.tool_call_id:
+            body["tool_call_id"] = message.tool_call_id
+
+        return body
+
+    async def converse(
+        self, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = (), name: str = "chat"
+    ) -> AsyncIterator[str | ToolCall]:
+        """A streamed turn. A tool call arrives in pieces, so it is handed over only at the end."""
+        logger.info("asking %s for %s, %d message(s)", self.model, name, len(messages))
+        parts: dict[int, dict] = {}
+
+        try:
+            async with self._http().stream("POST", "/chat/completions", json=self._conversation(messages, tools)) as response:
+                if response.status_code >= 400:
+                    await response.aread()
+                    if tools and response.status_code in (400, 404, 422) and "tool" in response.text.lower():
+                        raise ToolsNotSupportedError(f"{self.vendor}: {self.model} cannot call tools")
+                    self._raise_for(response)
+
+                async for line in response.aiter_lines():
+                    delta = self._choice_of(line).get("delta") or {}
+                    if delta.get("content"):
+                        yield str(delta["content"])
+                    for piece in delta.get("tool_calls") or []:
+                        part = parts.setdefault(piece.get("index") or 0, {"id": "", "name": "", "arguments": ""})
+                        function = piece.get("function") or {}
+                        part["id"] = part["id"] or piece.get("id") or ""
+                        part["name"] = part["name"] or function.get("name") or ""
+                        part["arguments"] += function.get("arguments") or ""
+        except httpx.TimeoutException as exc:
+            raise LLMTimeoutError(f"{self.model} did not answer within {self._settings.llm_timeout_seconds}s") from exc
+        except httpx.HTTPError as exc:
+            raise LLMError(f"could not reach {self.vendor}: {exc}") from exc
+
+        for index, part in sorted(parts.items()):
+            yield ToolCall(part["id"] or f"call-{index}", part["name"], self._arguments(part["arguments"]))
+
+    @staticmethod
+    def _arguments(text: str) -> dict | None:
+        try:
+            parsed = json.loads(text or "{}")
+        except ValueError:
+            return None
+
+        return parsed if isinstance(parsed, dict) else None
+
     @staticmethod
     def _note_usage(body: dict) -> None:
         usage = body.get("usage") or {}
         note_usage(usage.get("prompt_tokens"), usage.get("completion_tokens"))
 
     @classmethod
-    def _delta_of(cls, line: str) -> str:
+    def _choice_of(cls, line: str) -> dict:
         """
-        The text in one server-sent event, or "" for everything else.
+        The choice in one server-sent event, or {} for everything else.
 
-        Keep-alive comments, the `[DONE]` sentinel and events carrying only a
-        finish reason all arrive here and are not content.
+        Keep-alive comments, the `[DONE]` sentinel and events that only count
+        tokens all arrive here and carry none.
         """
         line = line.strip()
 
         if not line.startswith("data:"):
-            return ""
+            return {}
 
         data = line[len("data:") :].strip()
         if not data or data == "[DONE]":
-            return ""
+            return {}
 
         try:
             event = json.loads(data)
@@ -192,9 +267,14 @@ class OpenAICompatibleLLM(LLMInterface):
             choice = event["choices"][0]
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             # a malformed event is not worth failing a whole answer over
-            return ""
+            return {}
 
-        return str(choice.get("delta", {}).get("content") or "")
+        return choice if isinstance(choice, dict) else {}
+
+    @classmethod
+    def _delta_of(cls, line: str) -> str:
+        """The text in one server-sent event, or ""."""
+        return str((cls._choice_of(line).get("delta") or {}).get("content") or "")
 
     def _raise_for(self, response: httpx.Response) -> None:
         """

@@ -1,9 +1,10 @@
 """An LLM that reports every call to Langfuse and is otherwise the one it wraps."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 
 from interfaces.llm.interface import LLMInterface
+from interfaces.llm.messages import ChatMessage, ToolCall, ToolSpec
 from prompts.prompt import Prompt
 from utils import tracing
 
@@ -66,6 +67,35 @@ class TracedLLM(LLMInterface):
         finally:
             # also reached when the reader closes the page halfway
             generation.update(output=tracing.shown("".join(written)), usage_details=usage or None)
+            generation.end()
+
+    async def converse(
+        self, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = (), name: str = "chat"
+    ) -> AsyncIterator[str | ToolCall]:
+        generation = tracing.client().start_observation(
+            name=name,
+            as_type="generation",
+            model=self.model,
+            input=[{"role": message.role, "content": tracing.shown(message.content)} for message in messages],
+        )
+        usage, written, asked = tracing.start_usage(), [], []
+
+        try:
+            async for piece in self._inner.converse(messages, tools, name):
+                if not written and not asked:
+                    generation.update(completion_start_time=datetime.now(UTC))
+                if isinstance(piece, ToolCall):
+                    asked.append(piece.name)
+                else:
+                    written.append(piece)
+                yield piece
+        except Exception as exc:
+            generation.update(level="ERROR", status_message=type(exc).__name__)
+            raise
+        finally:
+            # which tools it asked for is not confidential; what it asked them may be
+            output = {"text": tracing.shown("".join(written)), "tools": asked}
+            generation.update(output=output, usage_details=usage or None)
             generation.end()
 
     async def aclose(self) -> None:

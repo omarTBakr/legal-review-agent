@@ -11,6 +11,7 @@ with workflow.unsafe.imports_passed_through():
     from activities.cleanup_scratch import cleanup_scratch
     from activities.download_pdf import download_pdf
     from activities.human_followup import human_followup
+    from activities.index_document import index_document
     from activities.merge_advice import merge_advice
     from activities.send_report import send_report
     from activities.split_pages import split_pages
@@ -25,6 +26,7 @@ with workflow.unsafe.imports_passed_through():
     from schemas.cleanup_scratch import CleanupScratchInput
     from schemas.download_pdf import DownloadPdfInput
     from schemas.human_followup import HumanFollowupInput
+    from schemas.index_document import IndexDocumentInput
     from schemas.legal_advice import LegalAdvice
     from schemas.legal_review import DocumentAdvice, LegalReviewInput, LegalReviewResult
     from schemas.merge_advice import MergeAdviceInput
@@ -33,6 +35,8 @@ with workflow.unsafe.imports_passed_through():
     from schemas.upload_advice import UploadAdviceInput
 
 STORAGE_TIMEOUT = timedelta(minutes=1)
+# embedding a contract of several hundred clauses on a busy GPU takes minutes
+INDEX_TIMEOUT = timedelta(minutes=10)
 SPLIT_TIMEOUT = timedelta(minutes=10)
 # a model call is slow and the policy already backs off; leave room for retries
 LLM_TIMEOUT = timedelta(minutes=10)
@@ -175,6 +179,10 @@ class LegalReviewWorkflow:
                 retry_policy=ParsingRetryPolicy(),
             )
 
+            # beside the review, not after it: by the time there is advice to ask
+            # about, the document can be searched
+            indexing = asyncio.create_task(self._index(payload, pdf_key))
+
             advice = await self._advise(payload, pdf_key, split.batches)
 
         if advice.needs_human:
@@ -203,7 +211,30 @@ class LegalReviewWorkflow:
         self._finished[pdf_key] = document
         self._progress[pdf_key] = TaskStatus.COMPLETED.value
 
+        await indexing
+
         return document
+
+    async def _index(self, payload: LegalReviewInput, pdf_key: str) -> None:
+        """
+        Makes a project's document searchable for the chat.
+
+        Only a project has a chat, and only its keys carry a folder. Behind a
+        patch because it adds an activity to the run.
+        """
+        if "/" not in pdf_key or not payload.bucket or not workflow.patched("index-document-v1"):
+            return
+
+        try:
+            await workflow.execute_activity(
+                index_document,
+                IndexDocumentInput(task_id=payload.task_id, pdf_key=pdf_key),
+                start_to_close_timeout=INDEX_TIMEOUT,
+                retry_policy=StrictRetryPolicy(),
+            )
+        except ActivityError:
+            # the first question about it will index it instead
+            workflow.logger.warning("[task %s] could not index %s", payload.task_id, pdf_key)
 
     async def _advise(self, payload: LegalReviewInput, pdf_key: str, batches: list) -> LegalAdvice:
         """

@@ -37,6 +37,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 # then the source, which changes far more often
 COPY --chown=worker:worker activities/ ./activities/
+COPY --chown=worker:worker database/ ./database/
+COPY --chown=worker:worker retrieval/ ./retrieval/
 COPY --chown=worker:worker interfaces/ ./interfaces/
 COPY --chown=worker:worker prompts/ ./prompts/
 COPY --chown=worker:worker enums/ ./enums/

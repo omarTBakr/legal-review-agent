@@ -17,6 +17,10 @@ class LLMRateLimitError(LLMError):
     """The provider is throttling us."""
 
 
+class ToolsNotSupportedError(LLMError):
+    """This model cannot call tools; the caller falls back to answering without them."""
+
+
 class LLMResponseError(LLMError):
     """
     The model answered, but not with something usable.

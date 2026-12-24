@@ -413,3 +413,28 @@ async def test_no_documents_produces_an_empty_result(worker, s3, llm):
     result = await run(worker, [])
 
     assert result.document_count == 0
+
+
+# --- making it searchable ------------------------------------------------
+
+
+async def test_a_projects_document_is_indexed_during_its_review(worker, s3, settings, llm, multi_page_pdf_bytes, monkeypatch):
+    indexed = []
+
+    def remember(project_id, pdf_keys, text_of):
+        indexed.append((project_id, pdf_keys, "Clause 1" in text_of(pdf_keys[0])))
+
+    monkeypatch.setattr("activities.index_document.ensure_indexed", remember)
+    s3.objects[(settings.s3_projects, "acme-1/doc.pdf")] = multi_page_pdf_bytes
+
+    await run(worker, ["acme-1/doc.pdf"], bucket=settings.s3_projects)
+
+    assert indexed == [("acme-1", ["acme-1/doc.pdf"], True)]
+
+
+async def test_a_review_survives_having_no_search_database(worker, s3, settings, llm, multi_page_pdf_bytes):
+    s3.objects[(settings.s3_projects, "acme-1/doc.pdf")] = multi_page_pdf_bytes
+
+    result = await run(worker, ["acme-1/doc.pdf"], bucket=settings.s3_projects)
+
+    assert result.documents[0].advice.summary

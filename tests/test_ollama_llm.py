@@ -154,7 +154,7 @@ async def test_an_unreachable_server_names_the_address():
 
     llm = OllamaLLM(settings_for(), client=client_for(handler))
 
-    with pytest.raises(LLMError, match="localhost:11434"):
+    with pytest.raises(LLMError, match="127.0.0.1:1"):
         await llm.complete(PROMPT, pdf_key="a.pdf")
 
 

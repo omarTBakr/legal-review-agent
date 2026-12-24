@@ -9,25 +9,31 @@ a review outside a project has no durable home to read from.
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
 
 from fastapi import APIRouter, Body, HTTPException, Response
 from fastapi.responses import StreamingResponse
 
+from chat.agent import Answer, answer_with_tools, opening
+from chat.library import Library
+from chat.tools import Toolbox
 from enums.PromptName import PromptName
+from exceptions.llm import ToolsNotSupportedError
 from exceptions.storage import ObjectNotFoundError
 from exceptions.validation import ValidationError
 from interfaces import get_llm
 from prompts import get_prompt
-from schemas.chat import ChatTurn
+from schemas.chat import ChatThread, ChatTurn
 from utils import tracing
 from utils.audio_store import ANSWER, QUESTION, read_audio
 from utils.chat_store import append_turn, read_thread
 from utils.config import get_setting
 from utils.http_errors import http_errors
 from utils.logger import get_logger
-from utils.projects import get_project, read_review
+from utils.projects import get_project, list_reviews, read_review
 from utils.retrieval import render_pages, select_pages
-from utils.review_context import load_context
+from utils.review_context import ReviewContext, load_context
 
 router = APIRouter(prefix="/projects", tags=["chat"])
 
@@ -57,47 +63,21 @@ async def ask(
     question_audio: str = Body("", embed=True),
 ) -> dict:
     """
-    Answers one question about a review and appends it to the thread.
+    Answers one question and appends it to the review's thread.
 
-    The answer is grounded in the advice plus the pages of the documents that
-    match the question; the model is told to say when they do not settle it.
+    The model looks things up in the project's contracts first, and the pages it
+    cites are checked against the pages it was actually given.
     """
     settings = get_setting()
 
     with http_errors(f"task {task_id}"):
-        question = _checked(question)
-        review = await _load_review(project_id, task_id, settings)
-        context = await load_context(project_id, task_id, review.pdf_keys, settings)
-        advice, documents = context.advice, context.documents
+        asked = await _prepare(project_id, task_id, question, settings)
+        answer = Answer()
+        async for _ in _answer(asked, answer, settings):
+            pass
+        turn, count = await _store(asked, answer, spoken, question_audio, settings)
 
-        if not advice:
-            raise HTTPException(status_code=409, detail=f"no advice is stored for {task_id} yet; the review may still be running")
-
-        pages = select_pages(documents, question, settings.chat_context_characters)
-        history = await asyncio.to_thread(read_thread, project_id, task_id, settings)
-
-        with tracing.step("question", task_id, own_trace=True, project=project_id):
-            answer = await get_llm().complete(
-                get_prompt(PromptName.REVIEW_CHAT),
-                document_count=len(advice),
-                advice="\n\n".join(advice),
-                pages=render_pages(pages),
-                history=history.render(),
-                question=question,
-            )
-
-        turn = ChatTurn(
-            question=question,
-            answer=answer.strip(),
-            citations=[f"{page.pdf_key} p. {page.number}" for page in pages],
-            spoken=spoken,
-            question_audio=question_audio,
-        )
-        stored = await asyncio.to_thread(append_turn, project_id, task_id, turn, settings)
-
-    logger.info("[task %s] answered a question in project %s", task_id, project_id)
-
-    return {"task_id": task_id, "project_id": project_id, "turn": turn.to_dict(), "turn_count": len(stored.turns)}
+    return {"task_id": task_id, "project_id": project_id, "turn": turn.to_dict(), "turn_count": count}
 
 
 @router.post("/{project_id}/reviews/{task_id}/chat/stream")
@@ -111,63 +91,33 @@ async def ask_streaming(
     """
     The same answer as POST .../chat, sent as it is written.
 
-    Most of the wait for an answer is the model writing it, so the words
-    arriving as they come is the difference between an answer that feels
-    immediate and one that feels broken.
-
-    Server-sent events: `delta` carries text, `turn` closes with the stored
-    turn — citations, timestamp, its index in the thread — and `error` carries
-    a failure that happened after the stream had already started, when the
-    status code has long since been sent.
+    Server-sent events: `status` says what is about to be looked up, and that any
+    text shown so far was not the answer; `step` says what was found; `delta` carries text; `turn` closes with
+    the stored turn — citations, timestamp, its index in the thread — and
+    `error` carries a failure that happened after the stream had already
+    started, when the status code has long since been sent.
     """
     settings = get_setting()
 
     # everything that can fail cleanly is done before the response starts, so
     # a 404 or a 409 is still a status code rather than an error event
     with http_errors(f"task {task_id}"):
-        question = _checked(question)
-        review = await _load_review(project_id, task_id, settings)
-        context = await load_context(project_id, task_id, review.pdf_keys, settings)
-        advice, documents = context.advice, context.documents
-
-        if not advice:
-            raise HTTPException(status_code=409, detail=f"no advice is stored for {task_id} yet; the review may still be running")
-
-        pages = select_pages(documents, question, settings.chat_context_characters)
-        history = await asyncio.to_thread(read_thread, project_id, task_id, settings)
+        asked = await _prepare(project_id, task_id, question, settings)
 
     async def events():
-        answer = []
+        answer = Answer()
 
         try:
-            with tracing.step("question", task_id, own_trace=True, project=project_id):
-                async for chunk in get_llm().stream(
-                    get_prompt(PromptName.REVIEW_CHAT),
-                    document_count=len(advice),
-                    advice="\n\n".join(advice),
-                    pages=render_pages(pages),
-                    history=history.render(),
-                    question=question,
-                ):
-                    answer.append(chunk)
-                    yield _event("delta", {"text": chunk})
+            async for kind, text in _answer(asked, answer, settings):
+                yield _event(kind, {"text": text})
         except Exception as exc:
             logger.exception("[task %s] the answer failed midway", task_id)
             yield _event("error", {"detail": f"the answer stopped: {exc}"})
             return
 
-        turn = ChatTurn(
-            question=question,
-            answer="".join(answer).strip(),
-            citations=[f"{page.pdf_key} p. {page.number}" for page in pages],
-            spoken=spoken,
-            question_audio=question_audio,
-        )
-        stored = await asyncio.to_thread(append_turn, project_id, task_id, turn, settings)
+        turn, count = await _store(asked, answer, spoken, question_audio, settings)
 
-        logger.info("[task %s] streamed an answer in project %s", task_id, project_id)
-
-        yield _event("turn", {"turn": turn.to_dict(), "turn_count": len(stored.turns)})
+        yield _event("turn", {"turn": turn.to_dict(), "turn_count": count})
 
     return StreamingResponse(
         events(),
@@ -175,6 +125,90 @@ async def ask_streaming(
         # a proxy that buffers this would undo the point of streaming it
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
+
+
+@dataclass(frozen=True)
+class _Asked:
+    """A question that may be answered: everything about it was found."""
+
+    question: str
+    project_id: str
+    task_id: str
+    context: ReviewContext
+    library: Library
+    thread: ChatThread
+
+
+async def _prepare(project_id: str, task_id: str, question: str, settings) -> _Asked:
+    question = _checked(question)
+    review = await _load_review(project_id, task_id, settings)
+    context, thread, reviews = await asyncio.gather(
+        load_context(project_id, task_id, review.pdf_keys, settings),
+        asyncio.to_thread(read_thread, project_id, task_id, settings),
+        asyncio.to_thread(list_reviews, project_id, settings),
+    )
+
+    if not context.advice:
+        raise HTTPException(status_code=409, detail=f"no advice is stored for {task_id} yet; the review may still be running")
+
+    return _Asked(question, project_id, task_id, context, Library(project_id, reviews, task_id, settings), thread)
+
+
+async def _answer(asked: _Asked, answer: Answer, settings) -> AsyncIterator[tuple[str, str]]:
+    """Fills in `answer`, yielding its steps and its text as they come."""
+    llm = get_llm()
+
+    with tracing.step("question", asked.task_id, own_trace=True, project=asked.project_id):
+        try:
+            messages = await asyncio.to_thread(opening, asked.library, asked.thread.turns, asked.question)
+            async for event in answer_with_tools(llm, Toolbox(asked.library, settings), messages, answer, asked.task_id):
+                yield event
+        except ToolsNotSupportedError as exc:
+            logger.info("[task %s] answering without tools: %s", asked.task_id, exc)
+            async for event in _answer_without_tools(llm, asked, answer, settings):
+                yield event
+
+
+async def _answer_without_tools(llm, asked: _Asked, answer: Answer, settings) -> AsyncIterator[tuple[str, str]]:
+    """
+    For a model that cannot call tools: the pages that match, chosen here, in one prompt.
+
+    It sees this review only, and gets one look.
+    """
+    pages = select_pages(asked.context.documents, asked.question, settings.chat_context_characters)
+    answer.pages = [(page.pdf_key, page.number) for page in pages]
+    written = []
+
+    async for chunk in llm.stream(
+        get_prompt(PromptName.REVIEW_CHAT),
+        document_count=len(asked.context.advice),
+        advice="\n\n".join(asked.context.advice),
+        pages=render_pages(pages),
+        history=asked.thread.render(),
+        question=asked.question,
+    ):
+        written.append(chunk)
+        yield "delta", chunk
+
+    answer.text = "".join(written).strip()
+
+
+async def _store(asked: _Asked, answer: Answer, spoken: bool, question_audio: str, settings) -> tuple[ChatTurn, int]:
+    """Adds the finished turn to the thread. Returns it, and how many turns there are now."""
+    turn = ChatTurn(
+        question=asked.question,
+        answer=answer.text,
+        # without tools the pages were chosen here, and all of them were read
+        citations=answer.citations(asked.library) if answer.steps else [f"{key} p. {number}" for key, number in answer.pages],
+        steps=answer.steps,
+        unread_pages=answer.unread_pages(),
+        spoken=spoken,
+        question_audio=question_audio,
+    )
+    stored = await asyncio.to_thread(append_turn, asked.project_id, asked.task_id, turn, settings)
+    logger.info("[task %s] answered in project %s after %d lookup(s)", asked.task_id, asked.project_id, len(answer.steps))
+
+    return turn, len(stored.turns)
 
 
 def _event(name: str, payload: dict) -> str:
