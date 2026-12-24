@@ -4,7 +4,7 @@ The shared-key gate.
 Two things worth testing and easy to get wrong: that a route added later is
 covered without anyone remembering to cover it, and that an empty API_KEY means
 open rather than "nothing can ever authenticate". The first is why the
-dependency hangs off the routers in main.py, and the test below walks the app's
+dependency hangs off the routers in presentation/app.py, and the test below walks the app's
 real routes rather than a list written by hand.
 """
 

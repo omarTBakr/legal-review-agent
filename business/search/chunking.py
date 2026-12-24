@@ -8,9 +8,9 @@ answer built on it can cite that page without guessing.
 """
 
 import re
-from dataclasses import dataclass
 
 from business.documents.batching import iter_batch_pages
+from shared.schemas.chunk import Chunk
 
 # long enough to hold most clauses whole, short enough that ten fit in a prompt
 MAX_CHARACTERS = 1200
@@ -28,27 +28,6 @@ _PARAGRAPH = re.compile(r"\n[ \t]*\n\s*")
 _SENTENCE = re.compile(r"(?<=[.;:])\s+")
 _CONTENTS_LINE = re.compile(r"(?:\s{2,}|\.{3,}|\t)\s*\d{1,3}\b")
 _HEADING_NOISE = re.compile(r"[#*_>]+")
-
-
-@dataclass(frozen=True)
-class Chunk:
-    """One searchable piece of a document."""
-
-    index: int
-    page: int
-    heading: str
-    text: str
-    # where the text sits on its page, so the evaluation can compare positions
-    start: int = 0
-    end: int = 0
-
-    @property
-    def for_embedding(self) -> str:
-        """The text with its heading in front, when the heading is not already in it."""
-        if not self.heading or self.heading in self.text:
-            return self.text
-
-        return f"{self.heading}\n{self.text}"
 
 
 def split_spans(text: str, maximum: int = MAX_CHARACTERS, minimum: int = MIN_CHARACTERS) -> list[tuple[int, int, bool]]:

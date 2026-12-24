@@ -232,7 +232,7 @@ def test_a_recording_with_nowhere_to_file_it_is_not_stored(client, voice, s3, se
 
 
 def test_a_recording_is_kept_beside_its_thread(client, voice, s3, settings):
-    from data.storage.projects import create_project
+    from business.use_cases.projects import create_project
 
     project = create_project("Acme", settings)
 
@@ -248,7 +248,7 @@ def test_a_recording_is_kept_beside_its_thread(client, voice, s3, settings):
 
 def test_audio_is_not_kept_when_storing_it_is_turned_off(client, voice, s3, settings, monkeypatch):
     """STORE_AUDIO=false keeps the transcript and drops the recording."""
-    from data.storage.projects import create_project
+    from business.use_cases.projects import create_project
 
     monkeypatch.setattr(settings, "store_audio", False)
     project = create_project("Acme", settings)
@@ -265,8 +265,8 @@ def test_audio_is_not_kept_when_storing_it_is_turned_off(client, voice, s3, sett
 
 
 def test_a_spoken_answer_is_kept_and_noted_on_its_turn(client, voice, s3, settings):
+    from business.use_cases.projects import create_project
     from data.storage.chat_store import append_turn, read_thread
-    from data.storage.projects import create_project
     from shared.schemas.chat import ChatTurn
 
     project = create_project("Acme", settings)
@@ -300,8 +300,8 @@ def test_asking_for_json_returns_the_audio_and_its_timings(client, voice):
 
 
 def test_the_timings_are_stored_beside_the_answer(client, voice, s3, settings):
+    from business.use_cases.projects import create_project
     from data.storage.chat_store import append_turn
-    from data.storage.projects import create_project
     from shared.schemas.chat import ChatTurn
 
     project = create_project("Acme", settings)
@@ -317,7 +317,7 @@ def test_the_timings_are_stored_beside_the_answer(client, voice, s3, settings):
 
 
 def test_timings_that_were_never_kept_come_back_empty(client, voice, s3, settings):
-    from data.storage.projects import create_project
+    from business.use_cases.projects import create_project
 
     project = create_project("Acme", settings)
 

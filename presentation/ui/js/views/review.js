@@ -330,7 +330,7 @@ function noticeWhenQuiet(body) {
   if (body.status === "processing" && now - state.lastChangeAt > QUIET_HINT_MS) {
     renderNotice(
       "info",
-      "Still working. Every batch of pages is a separate model call, so long documents take a while. If nothing changes for several minutes, check that the legal worker is running (uv run python -m workers.legal_advice_worker).",
+      "Still working. Every batch of pages is a separate model call, so long documents take a while. If nothing changes for several minutes, check that the legal worker is running (uv run python -m business.workers.legal_advice_worker).",
     );
   } else {
     clearNotice();

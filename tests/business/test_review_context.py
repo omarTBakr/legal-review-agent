@@ -5,8 +5,8 @@ import json
 
 from business.chat.review_context import clear_cache, load_context
 from business.documents.batching import split_pages_into_batches
+from business.use_cases.projects import create_project
 from data.storage.advice_store import advice_key, markdown_key
-from data.storage.projects import create_project
 from shared.enums.ReviewDecision import ReviewDecision
 from shared.enums.RiskSeverity import RiskSeverity
 from shared.schemas.key_risk import KeyRisk

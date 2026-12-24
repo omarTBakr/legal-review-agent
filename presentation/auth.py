@@ -21,12 +21,11 @@ import hmac
 
 from fastapi import Header, HTTPException
 
+from shared.api_key import HEADER_NAME
 from shared.config import Settings, get_setting
 from shared.logger import get_logger
 
 logger = get_logger(__name__)
-
-HEADER_NAME = "X-API-Key"
 
 UNAUTHORIZED = 401
 
@@ -64,7 +63,7 @@ async def require_api_key(x_api_key: str = Header("", alias=HEADER_NAME)) -> Non
     """
     FastAPI dependency: rejects a request without the right key.
 
-    Attached to each router in `main.py` rather than to every route, so a route
+    Attached to each router in `presentation/app.py` rather than to every route, so a route
     added later is covered by having been added at all — the alternative is a
     decorator someone forgets on the one endpoint that uploads documents.
 

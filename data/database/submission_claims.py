@@ -1,12 +1,13 @@
 """Durable claims for retry-safe upload requests."""
 
-import hashlib
 import json
 import sqlite3
 import uuid
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+
+from shared.exceptions.request import IdempotencyConflict
 
 
 @dataclass(frozen=True)
@@ -18,10 +19,6 @@ class SubmissionClaim:
     pdf_bucket: str
     project_id: str
     is_new: bool = False
-
-
-class IdempotencyConflict(ValueError):
-    """Raised when a key is reused for a different request."""
 
 
 class IdempotencyStore:
@@ -104,19 +101,3 @@ def get_store(path: Path) -> IdempotencyStore:
     tmp_path still gets its own store.
     """
     return IdempotencyStore(path)
-
-
-async def fingerprint_uploads(uploads: list, values: dict[str, str]) -> str:
-    """Hash form values and upload bytes without consuming the upload streams."""
-    digest = hashlib.sha256()
-    for name, value in sorted(values.items()):
-        digest.update(name.encode())
-        digest.update(b"\0")
-        digest.update(value.encode())
-    for upload in uploads:
-        digest.update((upload.filename or "").encode())
-        digest.update(b"\0")
-        while chunk := await upload.read(1024 * 1024):
-            digest.update(chunk)
-        await upload.seek(0)
-    return digest.hexdigest()

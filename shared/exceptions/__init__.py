@@ -12,6 +12,11 @@
     |     +-- TooManyFilesError
     |     +-- UploadTooLargeError
     |
+    +-- NotFoundError
+    |
+    +-- ConflictError
+    |     +-- IdempotencyConflict
+    |
     +-- StorageError
     |     +-- StorageConnectionError
     |     +-- UploadError
@@ -59,6 +64,7 @@ from shared.exceptions.llm import (
 )
 from shared.exceptions.notification import EmailNotConfiguredError, EmailSendError, NotificationError
 from shared.exceptions.parsing import InvalidPdfError, ParsingError, PdfNotFoundError
+from shared.exceptions.request import ConflictError, IdempotencyConflict, NotFoundError
 from shared.exceptions.storage import (
     DownloadError,
     LocalFileNotFoundError,
@@ -84,6 +90,9 @@ from shared.exceptions.voice import (
 from shared.exceptions.workflow import ActivityFailedError, TemporalConnectionError, WorkflowError, WorkflowExecutionError
 
 __all__ = [
+    "ConflictError",
+    "IdempotencyConflict",
+    "NotFoundError",
     "AIAgentError",
     "ActivityFailedError",
     "ConfigurationError",

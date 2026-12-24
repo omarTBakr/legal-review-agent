@@ -1,6 +1,7 @@
 """Response bodies for the legal endpoints, in one place so the submit, status
 and respond routes describe the same task the same way."""
 
+from business.review.report import advice_body
 from shared.enums.TaskStatus import TaskStatus
 from shared.schemas.legal_review import LegalReviewResult
 from shared.workflow_ids import legal_workflow_id_for
@@ -16,18 +17,6 @@ def accepted_response(task_id: str, pdf_keys: list[str], pdf_bucket: str, projec
         "pdf_keys": pdf_keys,
         "pdf_count": len(pdf_keys),
         "project_id": project_id,
-    }
-
-
-def advice_body(pdf_key: str, advice) -> dict:
-    """One document's advice, as the API reports it."""
-    return {
-        "pdf_key": pdf_key,
-        "s3_path": advice.s3_path,
-        "summary": advice.summary,
-        "key_risks": [risk.to_dict() for risk in advice.key_risks],
-        "review_decision": advice.review_decision.value,
-        "needs_attention": advice.review_decision.needs_attention,
     }
 
 

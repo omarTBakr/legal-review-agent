@@ -5,16 +5,8 @@ import json
 
 import pytest
 
-from data.storage.projects import (
-    create_project,
-    get_project,
-    list_projects,
-    list_reviews,
-    manifest_key,
-    record_review,
-    slugify,
-    validate_email,
-)
+from business.use_cases.projects import create_project, slugify, validate_email
+from data.storage.projects import get_project, list_projects, list_reviews, manifest_key, record_review
 from shared.exceptions.storage import ObjectNotFoundError
 from shared.exceptions.validation import ValidationError
 
@@ -114,10 +106,10 @@ def test_an_id_that_could_escape_the_prefix_is_rejected(s3, settings, project_id
 
 
 def test_projects_are_listed_newest_first(s3, settings, monkeypatch):
-    import data.storage.projects
+    import business.use_cases.projects
 
     stamps = iter(["2026-01-01T00:00:00+00:00", "2026-06-01T00:00:00+00:00"])
-    monkeypatch.setattr(data.storage.projects, "_now", lambda: next(stamps))
+    monkeypatch.setattr(business.use_cases.projects, "now", lambda: next(stamps))
 
     old = create_project("Old", settings)
     new = create_project("New", settings)

@@ -5,8 +5,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from business.use_cases.projects import create_project
 from data.storage.advice_store import advice_key
-from data.storage.projects import create_project, record_review
+from data.storage.projects import record_review
 from main import app
 from shared.enums.ReviewDecision import ReviewDecision
 from shared.enums.RiskSeverity import RiskSeverity

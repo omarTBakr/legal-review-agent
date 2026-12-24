@@ -20,8 +20,6 @@ Everything here is blocking boto3 work. Callers on the event loop wrap these in
 
 import json
 import re
-import unicodedata
-import uuid
 from datetime import UTC, datetime
 
 from data.storage.s3 import download_s3_bytes, list_s3_keys, upload_s3_file
@@ -38,37 +36,9 @@ PROJECTS_ROOT = ""
 MANIFEST_NAME = "project.json"
 REVIEWS_FOLDER = "reviews/"
 
-MAX_NAME_LENGTH = 120
-MAX_DESCRIPTION_LENGTH = 2000
-MAX_SLUG_LENGTH = 40
-
 # what a project id may look like; it becomes part of an S3 key, so anything
 # that could climb out of the prefix is rejected rather than escaped
 PROJECT_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
-def slugify(name: str) -> str:
-    """
-    Turns a project name into something safe to use as a folder name.
-
-    Accents are folded rather than dropped, so "Café" stays "cafe" instead of
-    becoming an empty slug.
-    """
-    folded = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
-    slug = re.sub(r"[^a-z0-9]+", "-", folded.lower()).strip("-")
-
-    return slug[:MAX_SLUG_LENGTH].strip("-") or "project"
-
-
-def validate_email(email: str) -> str:
-    """Rejects an address the report could never be delivered to."""
-    email = email.strip()
-
-    if email and not EMAIL_PATTERN.match(email):
-        raise ValidationError(f"{email!r} is not an email address")
-
-    return email
 
 
 def manifest_key(project_id: str) -> str:
@@ -79,7 +49,7 @@ def review_key(project_id: str, task_id: str) -> str:
     return f"{PROJECTS_ROOT}{project_id}/{REVIEWS_FOLDER}{task_id}.json"
 
 
-def _now() -> str:
+def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
@@ -93,38 +63,15 @@ def check_project_id(project_id: str) -> str:
     return project_id
 
 
-def create_project(name: str, settings: Settings, description: str = "", email: str = "") -> Project:
+def save_project(project: Project, settings: Settings) -> None:
     """
-    Writes a new project's manifest, which is what creates its folder.
+    Writes a project's manifest, which is what creates its folder.
 
     S3 has no directories: the prefix exists because objects use it. The
     manifest is that first object.
     """
-    name = (name or "").strip()
-
-    if not name:
-        raise ValidationError("a project needs a name")
-    if len(name) > MAX_NAME_LENGTH:
-        raise ValidationError(f"a project name is at most {MAX_NAME_LENGTH} characters")
-
-    description = (description or "").strip()
-    if len(description) > MAX_DESCRIPTION_LENGTH:
-        raise ValidationError(f"a project description is at most {MAX_DESCRIPTION_LENGTH} characters")
-
-    project = Project(
-        id=f"{slugify(name)}-{uuid.uuid4().hex[:8]}",
-        name=name,
-        description=description,
-        email=validate_email(email),
-        created_at=_now(),
-    )
-
     body = json.dumps(project.to_dict(), indent=2).encode("utf-8")
     upload_s3_file(body, settings.s3_projects, manifest_key(project.id))
-
-    logger.info("created project %s (%r)", project.id, project.name)
-
-    return project
 
 
 def get_project(project_id: str, settings: Settings) -> Project:
@@ -177,7 +124,7 @@ def record_review(
         task_id=task_id,
         workflow_id=workflow_id,
         pdf_keys=list(pdf_keys),
-        submitted_at=_now(),
+        submitted_at=now(),
         supersedes=supersedes,
     )
     body = json.dumps(review.to_dict(), indent=2).encode("utf-8")

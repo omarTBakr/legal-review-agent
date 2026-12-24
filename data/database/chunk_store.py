@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from sqlalchemy import Engine, bindparam, delete, insert, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from business.search.chunking import Chunk
 from data.database.engine import get_engine
 from data.database.tables import Vector, contract_chunks
 from shared.exceptions.retrieval import RetrievalError
+from shared.schemas.chunk import Chunk
 
 
 @dataclass(frozen=True)

@@ -1,13 +1,13 @@
-import uuid
+"""The object store: one boto3 client, and its errors translated into ours."""
+
 from pathlib import Path
-from typing import NamedTuple
 
 import boto3
 from botocore.client import BaseClient
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from shared.config import Settings, get_setting
+from shared.config import get_setting
 from shared.exceptions.storage import (
     DownloadError,
     LocalFileNotFoundError,
@@ -141,38 +141,3 @@ def list_s3_keys(bucket: str, prefix: str) -> list[str]:
         raise DownloadError(f"could not list {bucket}/{prefix}: {exc}") from exc
     except BotoCoreError as exc:
         raise StorageConnectionError(f"could not reach the object store: {exc}") from exc
-
-
-class RunArtifacts(NamedTuple):
-    """Where one PDF's inputs and outputs live, for a single run."""
-
-    task_id: str
-    pdf_key: str
-    md_key: str
-    local_pdf: Path
-
-
-def build_run_artifacts(filename: str, settings: Settings, prefix: str = "", run_id: str | None = None) -> RunArtifacts:
-    """
-    Derives the object keys and the local PDF path for one run.
-
-    The pdf and the markdown share a random run id so that two uploads of the
-    same filename cannot overwrite each other in the buckets. That same id is
-    the task id: it names the workflow run and is logged by every activity.
-
-    `prefix` puts the keys inside a project's folder. The local scratch path
-    keeps the bare filename: the prefix organises the bucket, not the worker's
-    disk.
-    """
-    stem = Path(filename).stem or "document"
-    run_id = run_id or uuid.uuid4().hex[:8]
-    name = f"{stem}-{run_id}"
-    pdf_key = f"{prefix}{name}.pdf"
-    md_key = f"{prefix}{name}.md"
-
-    return RunArtifacts(
-        task_id=run_id,
-        pdf_key=pdf_key,
-        md_key=md_key,
-        local_pdf=settings.temp_pdf_path / f"{name}.pdf",
-    )

@@ -17,7 +17,7 @@ import httpx
 
 from data.clients.voice.asr import ASRInterface
 from data.clients.voice.tts import TTSInterface
-from presentation.auth import HEADER_NAME
+from shared.api_key import HEADER_NAME
 from shared.config import Settings
 from shared.exceptions.voice import SynthesisError, TranscriptionError, VoiceConfigurationError, VoiceUnavailableError
 from shared.logger import get_logger

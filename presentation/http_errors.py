@@ -5,7 +5,15 @@ from temporalio.client import WorkflowFailureError
 from temporalio.exceptions import ApplicationError
 from temporalio.service import RPCError
 
-from shared.exceptions import AIAgentError, ParsingError, StorageError, UploadTooLargeError, ValidationError
+from shared.exceptions import (
+    AIAgentError,
+    ConflictError,
+    NotFoundError,
+    ParsingError,
+    StorageError,
+    UploadTooLargeError,
+    ValidationError,
+)
 from shared.exceptions.voice import VoiceError, VoiceUnavailableError
 from shared.exceptions.workflow import TemporalConnectionError, WorkflowExecutionError
 from shared.logger import get_logger
@@ -33,6 +41,10 @@ def http_errors(context: str):
     except ValidationError as exc:
         # the caller sent something unusable
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ParsingError as exc:
         # a real PDF was sent but could not be read: unprocessable, not a server fault
         logger.warning("could not parse %s: %s", context, exc)

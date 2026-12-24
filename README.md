@@ -81,7 +81,7 @@ uv sync
 cp .env.example .env                            # storage keys, buckets and the model
 
 temporal server start-dev                       # 1. Temporal
-uv run python -m workers.legal_advice_worker    # 2. the review worker
+uv run python -m business.workers.legal_advice_worker    # 2. the review worker
 uv run main.py                                  # 3. API and web app on http://localhost:8000
 ```
 

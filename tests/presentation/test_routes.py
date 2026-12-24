@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from temporalio.client import WorkflowExecutionStatus
 from temporalio.service import RPCError, RPCStatusCode
 
+import business.use_cases.pdf_processing
 import data.clients.temporal_client
-import presentation.routes.process
 from main import app
 from shared.schemas.process_pdf_result import ProcessPdfResult
 
@@ -76,7 +76,7 @@ def temporal(monkeypatch):
     async def fake_get_client():
         return stub
 
-    monkeypatch.setattr(presentation.routes.process, "get_temporal_client", fake_get_client)
+    monkeypatch.setattr(business.use_cases.pdf_processing, "get_temporal_client", fake_get_client)
     monkeypatch.setattr(data.clients.temporal_client, "_client", None)
     return stub
 
@@ -292,7 +292,7 @@ def test_the_status_endpoint_builds_the_same_workflow_id(client, temporal):
 
     body = client.get("/process/abc123").json()
 
-    assert body["workflow_id"] == presentation.routes.process.workflow_id_for("abc123")
+    assert body["workflow_id"] == business.use_cases.pdf_processing.workflow_id_for("abc123")
 
 
 # --- validation and failures ---------------------------------------------
@@ -347,7 +347,7 @@ def test_an_unreachable_temporal_is_503(client, monkeypatch, pdf_bytes):
     async def explode():
         raise TemporalConnectionError("could not reach Temporal at localhost:7233")
 
-    monkeypatch.setattr(presentation.routes.process, "get_temporal_client", explode)
+    monkeypatch.setattr(business.use_cases.pdf_processing, "get_temporal_client", explode)
 
     response = upload(client, pdf_bytes)
 
@@ -361,7 +361,7 @@ def test_an_unreachable_temporal_is_503_on_status_too(client, monkeypatch):
     async def explode():
         raise TemporalConnectionError("could not reach Temporal at localhost:7233")
 
-    monkeypatch.setattr(presentation.routes.process, "get_temporal_client", explode)
+    monkeypatch.setattr(business.use_cases.pdf_processing, "get_temporal_client", explode)
 
     assert client.get("/process/abc123").status_code == 503
 

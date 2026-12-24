@@ -10,7 +10,6 @@ untrusted text, and this one goes in an email.
 import json
 from html import escape
 
-from presentation.responses.legal import advice_body
 from shared.enums.RiskSeverity import RiskSeverity
 from shared.schemas.legal_review import DocumentAdvice
 
@@ -20,6 +19,18 @@ SEVERITY_COLOURS = {
     RiskSeverity.MEDIUM: "#8a5300",
     RiskSeverity.LOW: "#4b5563",
 }
+
+
+def advice_body(pdf_key: str, advice) -> dict:
+    """One document's advice, as the API reports it."""
+    return {
+        "pdf_key": pdf_key,
+        "s3_path": advice.s3_path,
+        "summary": advice.summary,
+        "key_risks": [risk.to_dict() for risk in advice.key_risks],
+        "review_decision": advice.review_decision.value,
+        "needs_attention": advice.review_decision.needs_attention,
+    }
 
 
 def subject_for(documents: list[DocumentAdvice], project_name: str = "") -> str:

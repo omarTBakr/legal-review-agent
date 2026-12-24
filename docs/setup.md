@@ -110,7 +110,7 @@ all pointed at the same Temporal server.
 ```bash
 temporal server start-dev                       # 1. Temporal
 uv run worker.py                                # 2. PDF worker
-uv run python -m workers.legal_advice_worker    # 3. legal review worker
+uv run python -m business.workers.legal_advice_worker    # 3. legal review worker
 uv run main.py                                  # 4. API and browser UI
 uv run --directory voice main.py                # 5. voice service, for chat
 ```

@@ -14,8 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from business.review.annotate import _chunks, annotate, find_quote
+from business.use_cases.projects import create_project
 from data.storage.advice_store import advice_key
-from data.storage.projects import create_project
 from main import app
 from shared.enums.ReviewDecision import ReviewDecision
 from shared.enums.RiskSeverity import RiskSeverity

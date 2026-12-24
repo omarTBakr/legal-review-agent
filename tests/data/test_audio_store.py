@@ -2,8 +2,8 @@
 
 import pytest
 
+from business.use_cases.projects import create_project
 from data.storage.audio_store import ANSWER, QUESTION, audio_key, has_audio, read_audio, store_audio
-from data.storage.projects import create_project
 from shared.exceptions.storage import ObjectNotFoundError, UploadError
 from shared.exceptions.validation import ValidationError
 

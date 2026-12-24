@@ -12,11 +12,12 @@ from business.chat.agent import ANSWER_NOW, LOOK_FIRST, MAX_CALLS_PER_STEP, MAX_
 from business.chat.library import Library
 from business.chat.tools import SPECS, Toolbox
 from business.documents.batching import split_pages_into_batches
+from business.use_cases.projects import create_project
 from data.clients.llm.factory import build_llm
 from data.clients.llm.interface import LLMInterface
 from data.clients.llm.messages import ChatMessage, ToolCall
 from data.storage.advice_store import advice_key, markdown_key
-from data.storage.projects import create_project, list_reviews, record_review
+from data.storage.projects import list_reviews, record_review
 from main import app
 from shared.enums.LLMProvider import LLMProvider
 from shared.exceptions.llm import LLMRateLimitError, ToolsNotSupportedError
@@ -190,7 +191,7 @@ def ask(project, monkeypatch):
 
     def run(*turns, question="Can we get out early?"):
         model = ScriptedLLM(*turns)
-        monkeypatch.setattr("presentation.routes.chat.get_llm", lambda: model)
+        monkeypatch.setattr("business.use_cases.chat.get_llm", lambda: model)
         response = TestClient(app).post(f"/projects/{project.id}/reviews/t1/chat/stream", json={"question": question})
         events = [
             (lines[0].removeprefix("event: "), json.loads(lines[1].removeprefix("data: ")))

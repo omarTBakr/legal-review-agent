@@ -73,7 +73,7 @@ is still running. `business/workers/legal_advice_worker/legal_advice_worker.py` 
 it: it registers `LEGAL_WORKFLOWS` and `LEGAL_ACTIVITIES` and polls
 `LEGAL_TASK_QUEUE` (default `legal_advice_queue`), so model calls never compete
 with the PDF pipeline for a worker. Run it with
-`uv run python -m workers.legal_advice_worker`.
+`uv run python -m business.workers.legal_advice_worker`.
 
 It is built by `business/workers/create_worker.py`, a small factory that connects a client
 and applies the configured task queue when none is passed:
@@ -90,7 +90,7 @@ tests point a worker at a throwaway queue.
 
 `worker.py` at the project root is only an entrypoint; it exists so that
 `uv run worker.py` puts the project directory on `sys.path`. Running the module
-directly also works: `uv run python -m workers.process_pdf_worker`.
+directly also works: `uv run python -m business.workers.process_pdf_worker`.
 
 ### One directory per worker
 
@@ -100,14 +100,14 @@ edit to a shared file:
 ```
 workers/process_pdf_worker/
     __init__.py                re-exports create_/run_process_pdf_worker
-    __main__.py                so `python -m workers.process_pdf_worker` runs it
+    __main__.py                so `python -m business.workers.process_pdf_worker` runs it
     process_pdf_worker.py      the worker itself
     Docker/Dockerfile          runs it as a standalone container
     Docker/docker-compose.yml  same, with a persistent volume
 
 workers/legal_advice_worker/
     __init__.py                re-exports create_/run_legal_advice_worker
-    __main__.py                so `python -m workers.legal_advice_worker` runs it
+    __main__.py                so `python -m business.workers.legal_advice_worker` runs it
     legal_advice_worker.py     the worker itself
     Docker/Dockerfile          runs it as a standalone container
     Docker/docker-compose.yml  same, with a persistent volume

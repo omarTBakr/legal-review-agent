@@ -4,8 +4,8 @@ import json
 
 import pytest
 
+from business.use_cases.projects import create_project
 from data.storage.chat_store import append_turn, read_thread, thread_key
-from data.storage.projects import create_project
 from shared.exceptions.validation import ValidationError
 from shared.schemas.chat import ChatThread, ChatTurn
 

@@ -2,7 +2,7 @@ import io
 
 import pytest
 
-from business.documents.store_upload import store_upload, store_uploads, validate_upload
+from business.documents.store_upload import build_run_artifacts, store_upload, store_uploads, validate_upload
 from shared.exceptions.validation import EmptyFileError, UnsupportedFileTypeError, UploadTooLargeError
 
 
@@ -147,3 +147,53 @@ async def test_a_large_upload_is_never_held_in_memory(s3, settings, pdf_bytes, m
     await store_upload(Watched("report.pdf", pdf_bytes), settings)
 
     assert asked and all(size > 0 for size in asked)
+
+
+def test_build_run_artifacts_shares_one_run_id(settings):
+    artifacts = build_run_artifacts("intro_to_stats.pdf", settings)
+
+    assert artifacts.pdf_key.startswith("intro_to_stats-")
+    assert artifacts.pdf_key.endswith(".pdf")
+    assert artifacts.md_key.endswith(".md")
+    # same stem and run id, only the extension differs
+    assert artifacts.pdf_key[: -len(".pdf")] == artifacts.md_key[: -len(".md")]
+
+
+def test_build_run_artifacts_is_unique_per_call(settings):
+    first = build_run_artifacts("report.pdf", settings)
+    second = build_run_artifacts("report.pdf", settings)
+
+    assert first.pdf_key != second.pdf_key
+
+
+def test_build_run_artifacts_falls_back_for_a_blank_name(settings):
+    assert build_run_artifacts("", settings).pdf_key.startswith("document-")
+
+
+def test_build_run_artifacts_strips_any_directory(settings):
+    artifacts = build_run_artifacts("/home/omar/papers/report.pdf", settings)
+
+    assert artifacts.pdf_key.startswith("report-")
+    assert "/" not in artifacts.pdf_key
+
+
+def test_build_run_artifacts_local_path_sits_in_the_pdf_folder(settings):
+    artifacts = build_run_artifacts("report.pdf", settings)
+
+    assert artifacts.local_pdf.parent == settings.temp_pdf_path
+    assert artifacts.local_pdf.name == artifacts.pdf_key
+
+
+def test_the_task_id_is_shared_by_both_keys(settings):
+    artifacts = build_run_artifacts("report.pdf", settings)
+
+    assert artifacts.task_id
+    assert artifacts.task_id in artifacts.pdf_key
+    assert artifacts.task_id in artifacts.md_key
+
+
+def test_the_task_id_is_unique_per_call(settings):
+    first = build_run_artifacts("report.pdf", settings)
+    second = build_run_artifacts("report.pdf", settings)
+
+    assert first.task_id != second.task_id

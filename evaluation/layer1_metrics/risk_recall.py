@@ -1,6 +1,6 @@
 """Layer 1b: the product metric — did the review surface the risky clauses?
 
-The review runs as it runs in production: parse, batch, prompts/legal_advice.py,
+The review runs as it runs in production: parse, batch, business/prompts,
 merge, verify_risks. Then, of the CUAD spans in the risky categories, count how
 many some risk's quote covers at Jaccard >= 0.5.
 

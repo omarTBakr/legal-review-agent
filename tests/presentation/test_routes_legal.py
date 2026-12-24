@@ -7,9 +7,10 @@ from fastapi.testclient import TestClient
 from temporalio.client import WorkflowExecutionStatus
 from temporalio.service import RPCError, RPCStatusCode
 
+import business.use_cases.legal_reviews
 import data.clients.temporal_client
-import presentation.routes.legal
-from data.storage.projects import create_project, list_reviews
+from business.use_cases.projects import create_project
+from data.storage.projects import list_reviews
 from main import app
 from shared.enums.ReviewDecision import ReviewDecision
 from shared.enums.RiskSeverity import RiskSeverity
@@ -105,7 +106,7 @@ def temporal(monkeypatch):
     async def fake_get_client():
         return stub
 
-    monkeypatch.setattr(presentation.routes.legal, "get_temporal_client", fake_get_client)
+    monkeypatch.setattr(business.use_cases.legal_reviews, "get_temporal_client", fake_get_client)
     monkeypatch.setattr(data.clients.temporal_client, "_client", None)
     return stub
 
@@ -418,12 +419,12 @@ def test_a_failed_submission_releases_its_idempotency_key(client, pdf_bytes, tem
     for ever.
     """
 
-    real = presentation.routes.legal.store_uploads
+    real = business.use_cases.legal_reviews.store_uploads
 
     async def explode(*args, **kwargs):
         raise StorageError("the bucket refused it")
 
-    monkeypatch.setattr(presentation.routes.legal, "store_uploads", explode)
+    monkeypatch.setattr(business.use_cases.legal_reviews, "store_uploads", explode)
     failed = submit(client, pdf_bytes, count=1, headers={"Idempotency-Key": "legal-rollback"})
 
     assert failed.status_code >= 400
@@ -432,7 +433,7 @@ def test_a_failed_submission_releases_its_idempotency_key(client, pdf_bytes, tem
     # restored by hand rather than with monkeypatch.undo(), which shares its
     # instance with the autouse settings fixture and would revert the fake
     # environment with it — putting the real .env, and a real database, back
-    monkeypatch.setattr(presentation.routes.legal, "store_uploads", real)
+    monkeypatch.setattr(business.use_cases.legal_reviews, "store_uploads", real)
 
     # the same key must now behave like a first attempt, not replay a task that
     # does not exist

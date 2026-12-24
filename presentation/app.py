@@ -48,8 +48,8 @@ async def lifespan(app: FastAPI):
 
     With RUN_WORKER_IN_API set, one process serves requests and executes
     workflows, which is convenient locally. In production leave it off and run
-    worker.py separately: a slow parse then cannot starve
-    request handling, and in-flight work survives an API restart.
+    worker.py separately: a slow parse then cannot starve request handling, and
+    in-flight work survives an API restart.
     """
     settings = get_setting()
     warn_if_open(settings)

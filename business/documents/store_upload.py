@@ -9,10 +9,11 @@ it has been accepted.
 """
 
 import asyncio
+import uuid
 from pathlib import Path
 from typing import NamedTuple
 
-from data.storage.s3 import build_run_artifacts, delete_s3_file, upload_s3_file
+from data.storage.s3 import delete_s3_file, upload_s3_file
 from shared.config import Settings
 from shared.exceptions.storage import StorageError
 from shared.exceptions.validation import EmptyFileError, UnsupportedFileTypeError, UploadTooLargeError
@@ -51,6 +52,41 @@ class StoredUpload(NamedTuple):
     local_pdf: str
     # what it cost the request's allowance, counted as it was written
     size: int = 0
+
+
+class RunArtifacts(NamedTuple):
+    """Where one PDF's inputs and outputs live, for a single run."""
+
+    task_id: str
+    pdf_key: str
+    md_key: str
+    local_pdf: Path
+
+
+def build_run_artifacts(filename: str, settings: Settings, prefix: str = "", run_id: str | None = None) -> RunArtifacts:
+    """
+    Derives the object keys and the local PDF path for one run.
+
+    The pdf and the markdown share a random run id so that two uploads of the
+    same filename cannot overwrite each other in the buckets. That same id is
+    the task id: it names the workflow run and is logged by every activity.
+
+    `prefix` puts the keys inside a project's folder. The local scratch path
+    keeps the bare filename: the prefix organises the bucket, not the worker's
+    disk.
+    """
+    stem = Path(filename).stem or "document"
+    run_id = run_id or uuid.uuid4().hex[:8]
+    name = f"{stem}-{run_id}"
+    pdf_key = f"{prefix}{name}.pdf"
+    md_key = f"{prefix}{name}.md"
+
+    return RunArtifacts(
+        task_id=run_id,
+        pdf_key=pdf_key,
+        md_key=md_key,
+        local_pdf=settings.temp_pdf_path / f"{name}.pdf",
+    )
 
 
 def validate_upload(filename: str | None, pdf: bytes) -> None:

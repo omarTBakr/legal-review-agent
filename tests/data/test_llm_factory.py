@@ -61,7 +61,7 @@ def test_reset_clears_the_cache(settings):
 
 
 def test_activities_never_import_a_vendor_client():
-    """The point of the factory: only interfaces/ knows about OpenRouter."""
+    """The point of the factory: only data/clients/llm knows about OpenRouter."""
     import pathlib
 
     for path in pathlib.Path("activities").glob("*.py"):

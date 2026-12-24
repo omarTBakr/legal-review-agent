@@ -1,8 +1,9 @@
 """Temporal activities, one per file.
 
-Each activity is a thin wrapper: it takes a dataclass from `schemas`, does one
-side-effecting step, and returns a dataclass. The real work stays in `utils`
-and `parsers` so it can be tested without a Temporal server.
+Each activity is a thin wrapper: it takes a dataclass from `shared/schemas`, does one
+side-effecting step, and returns a dataclass. The real work stays in
+`business/documents`, `business/review` and the data tier, so it can be tested
+without a Temporal server.
 """
 
 from business.activities.analyze_batch import analyze_batch

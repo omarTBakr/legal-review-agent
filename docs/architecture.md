@@ -187,11 +187,11 @@ legal-review-agent/
 ├── workers/
 │   ├── process_pdf_worker/         the PDF -> Markdown worker
 │   │   ├── process_pdf_worker.py
-│   │   ├── __main__.py             uv run python -m workers.process_pdf_worker
+│   │   ├── __main__.py             uv run python -m business.workers.process_pdf_worker
 │   │   └── Docker/                 Dockerfile, docker-compose.yml
 │   └── legal_advice_worker/        the legal review worker
 │       ├── legal_advice_worker.py
-│       ├── __main__.py             uv run python -m workers.legal_advice_worker
+│       ├── __main__.py             uv run python -m business.workers.legal_advice_worker
 │       └── Docker/                 Dockerfile, docker-compose.yml
 ├── interfaces/
 │   ├── llm_interface.py            LLMInterface: JSON extraction, repair, validation

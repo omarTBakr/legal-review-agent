@@ -6,9 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from business.documents.batching import split_pages_into_batches
+from business.use_cases.projects import create_project
 from data.storage.advice_store import advice_key, markdown_key
 from data.storage.chat_store import read_thread
-from data.storage.projects import create_project, record_review
+from data.storage.projects import record_review
 from main import app
 from shared.enums.PromptName import PromptName
 from shared.enums.ReviewDecision import ReviewDecision

@@ -11,7 +11,7 @@ Character offsets are not used. A quote comes out of Markdown that pymupdf4llm
 produced, and the same clause re-parsed from a different PDF lands at a
 different offset, so a positional comparison would be measuring the parser.
 
-Two callers, which is why this lives in `utils/` rather than in either of them:
+Two callers, which is why this is a module of its own rather than part of either of them:
 `business/review/compare.py` pairs the risks in two reviews of the same contract, and the
 evaluation suite pairs a review's quotes against CUAD's annotated spans. One
 definition of "the same text" across both, so a number in one can be traced to

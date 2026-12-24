@@ -261,7 +261,7 @@ def test_a_local_judge_override_names_the_local_model(settings, monkeypatch):
 
 
 def test_the_evaluation_prompts_are_not_in_the_products_registry():
-    """An evaluation prompt in prompts/ is one the service could send to a client."""
+    """An evaluation prompt in business/prompts/ is one the service could send to a client."""
     from business.prompts import get_prompt
 
     for name in PromptName:
