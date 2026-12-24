@@ -13,55 +13,55 @@ needed.
 
 ```
 tests/conftest.py        fixtures: fake settings, FakeS3Client, FakeLLM, sample PDFs
-tests/test_config.py     env loading, whitespace stripping, scratch paths
-tests/test_utility.py    run-id generation, S3 upload/download helpers
-tests/test_parser.py     pymupdf4llm parsing from bytes and from a path
-tests/test_workflow_process_pdf.py
+tests/shared/test_config.py     env loading, whitespace stripping, scratch paths
+tests/data/test_s3.py    run-id generation, S3 upload/download helpers
+tests/business/test_parser.py     pymupdf4llm parsing from bytes and from a path
+tests/business/test_workflow_process_pdf.py
                          ProcessPdfWorkflow against a real in-process Temporal
                          server, with the activities hitting the S3 fake
-tests/test_temporal_client.py
+tests/data/test_temporal_client.py
                          connection caching, timeouts and failure translation
-tests/test_enums.py      the retry policies and their relative tuning
-tests/test_create_worker.py
+tests/shared/test_enums.py      the retry policies and their relative tuning
+tests/business/test_create_worker.py
                          worker wiring: task queue, client, registrations
-tests/test_lifespan.py   the in-API worker starting, stopping and failing
-tests/test_routes.py     /health and /process, including the 400/422/500 paths
-tests/test_activities.py the five activities via Temporal's ActivityEnvironment
-tests/test_schemas.py    schemas survive Temporal's data converter round trip
-tests/test_logging.py    every activity logs through activity.logger
-tests/test_exceptions.py the hierarchy, and that the code raises the right types
-tests/test_routes_legal.py
+tests/presentation/test_lifespan.py   the in-API worker starting, stopping and failing
+tests/presentation/test_routes.py     /health and /process, including the 400/422/500 paths
+tests/business/test_activities.py the five activities via Temporal's ActivityEnvironment
+tests/shared/test_schemas.py    schemas survive Temporal's data converter round trip
+tests/business/test_logging.py    every activity logs through activity.logger
+tests/shared/test_exceptions.py the hierarchy, and that the code raises the right types
+tests/presentation/test_routes_legal.py
                          /legal, its status and respond endpoints, via stubs
-tests/test_workflow_legal_review.py
+tests/business/test_workflow_legal_review.py
                          LegalReviewWorkflow on a real in-process Temporal
                          server with a FakeLLM: the concurrency cap, slots freed
                          during a human wait, the timeout, results as each
                          document finishes
-tests/test_legal_activities.py
+tests/business/test_legal_activities.py
                          split, analyse, merge, follow-up and upload activities
-tests/test_llm_interface.py
+tests/data/test_llm_interface.py
                          pulling JSON out of a reply, repair, what is rejected
-tests/test_openrouter_llm.py
+tests/data/test_openrouter_llm.py
                          the OpenRouter client against httpx's MockTransport,
                          including 402s and replies cut off at the token limit
-tests/test_evidence.py   finding quotes, fuzzy matches, carrying verification
+tests/business/test_evidence.py   finding quotes, fuzzy matches, carrying verification
                          through the merge and the follow-up
-tests/test_llm_factory.py, test_prompts.py, test_batching.py,
+tests/data/test_llm_factory.py, test_prompts.py, test_batching.py,
 test_risk_severity.py, test_review_decision.py
                          the LLM factory, prompts, batching and the legal enums
-tests/test_projects.py   the project store: slugs, manifests, review records
-tests/test_routes_projects.py
+tests/data/test_projects.py   the project store: slugs, manifests, review records
+tests/presentation/test_routes_projects.py
                          /projects, and a review read back from the bucket
-tests/test_report.py     the emailed report, its subject, and the mailer
-tests/test_retrieval.py  which pages a question selects, and the budget
-tests/test_chat_store.py the chat thread in the bucket
-tests/test_audio_store.py
+tests/business/test_report.py     the emailed report, its subject, and the mailer
+tests/business/test_retrieval.py  which pages a question selects, and the budget
+tests/data/test_chat_store.py the chat thread in the bucket
+tests/data/test_audio_store.py
                          where a recording is kept, and when it is not
-tests/test_routes_chat.py
+tests/presentation/test_routes_chat.py
                          a question answered from the advice and the pages
-tests/test_voice.py      the voice client against MockTransport, the factories,
+tests/presentation/test_voice.py      the voice client against MockTransport, the factories,
                          and the two proxy routes
-tests/test_ui.py         every module is served, its imports resolve, and the
+tests/presentation/test_ui.py         every module is served, its imports resolve, and the
                          endpoints it calls exist in the API
 ```
 

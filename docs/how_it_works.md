@@ -73,7 +73,7 @@ moment it is stored, so `GET /legal/{task_id}` returns finished documents under
 **Evidence.** Every risk must quote the passage it rests on, word for word,
 and give its page. Each page of a batch opens with a `<!-- page N -->` marker,
 so the model can cite real page numbers. The quote is then checked in code
-(`utils/evidence.py`), not taken on trust. It counts as verified only if it
+(`business/review/evidence.py`), not taken on trust. It counts as verified only if it
 appears in the batch it came from, after both sides are normalized (case,
 whitespace, curly quotes, Markdown), or if a close fuzzy match covers 90% of
 it. The page where it was found replaces the page the model claimed. Quotes
@@ -102,7 +102,7 @@ gives model calls three attempts, backing off from ten seconds.
 
 The model is whatever `OPENROUTER_MODEL` names. The client asks for JSON output
 and validates the reply either way, so choose a model that follows JSON
-instructions reliably. Activities ask `interfaces.get_llm()` for the model and
+instructions reliably. Activities ask `data.clients.llm.get_llm()` for the model and
 never import a vendor client, so another provider is one more `LLMInterface`
 implementation registered in `interfaces/llm_factory.py`.
 
@@ -158,7 +158,7 @@ document with its decision, summary and risks, each risk quoting the passage it
 rests on, with the full advice JSON attached. Every value the model produced is
 escaped before it goes in.
 
-`activities/send_report.py` sends it, so Temporal retries a mail server that is
+`business/activities/send_report.py` sends it, so Temporal retries a mail server that is
 briefly unreachable. Two failures are deliberately not the same:
 
 - **no SMTP configured** is reported, not raised. The review succeeded, and

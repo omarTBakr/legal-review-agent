@@ -18,14 +18,14 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from enums.LLMProvider import LLMProvider
-from interfaces.llm.nvidia import NvidiaLLM
-from interfaces.llm.ollama import OllamaLLM
-from interfaces.llm.openrouter import OpenRouterLLM
-from interfaces.llm.traced import TracedLLM
-from utils import tracing
-from utils.config import Settings
-from utils.logger import get_logger
+from data.clients.llm.nvidia import NvidiaLLM
+from data.clients.llm.ollama import OllamaLLM
+from data.clients.llm.openrouter import OpenRouterLLM
+from data.clients.llm.traced import TracedLLM
+from shared import tracing
+from shared.config import Settings
+from shared.enums.LLMProvider import LLMProvider
+from shared.logger import get_logger
 
 logger = get_logger(__name__)
 

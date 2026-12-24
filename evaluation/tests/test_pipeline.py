@@ -11,10 +11,10 @@ import json
 import pytest
 
 import evaluation.config
-from enums.PromptName import PromptName
 from evaluation.common.meter import TokenMeter
 from evaluation.common.pipeline import paginate, result_from_dict, review_pages, review_text, risks_from_dicts
-from prompts.prompt import Prompt
+from shared.enums.PromptName import PromptName
+from shared.schemas.prompt import Prompt
 from tests.conftest import FakeLLM
 
 PAGE_ONE = "1.1 The Supplier shall provide the services described in each Order Form."
@@ -228,14 +228,14 @@ def test_a_local_run_is_metered_and_named_correctly(settings, monkeypatch):
     is worse than one with no name on it, because it will be believed.
     """
     import evaluation.config
-    import utils.config
+    import shared.config
+    from data.clients.llm.ollama import OllamaLLM
     from evaluation.common.models import reviewer_model, reviewer_setting
-    from interfaces.llm.ollama import OllamaLLM
 
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
-    monkeypatch.setattr(utils.config, "_settings_instance", None)
+    monkeypatch.setattr(shared.config, "_settings_instance", None)
     monkeypatch.setattr(evaluation.config, "_instance", None)
-    local = utils.config.get_setting()
+    local = shared.config.get_setting()
 
     assert reviewer_model(local) == "test/local"
     assert reviewer_setting(local) == "OLLAMA_MODEL"
@@ -248,12 +248,12 @@ def test_a_local_run_is_metered_and_named_correctly(settings, monkeypatch):
 def test_a_local_judge_override_names_the_local_model(settings, monkeypatch):
     """The override has to land on the field the active provider actually reads."""
     import evaluation.config
-    import utils.config
+    import shared.config
 
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
-    monkeypatch.setattr(utils.config, "_settings_instance", None)
+    monkeypatch.setattr(shared.config, "_settings_instance", None)
     monkeypatch.setattr(evaluation.config, "_instance", None)
-    local = utils.config.get_setting()
+    local = shared.config.get_setting()
 
     assert TokenMeter().llm(local, model="other/model").model == "other/model"
     # and the reviewer is untouched by it
@@ -262,7 +262,7 @@ def test_a_local_judge_override_names_the_local_model(settings, monkeypatch):
 
 def test_the_evaluation_prompts_are_not_in_the_products_registry():
     """An evaluation prompt in prompts/ is one the service could send to a client."""
-    from prompts import get_prompt
+    from business.prompts import get_prompt
 
     for name in PromptName:
         prompt = get_prompt(name)
@@ -287,8 +287,8 @@ def test_a_hosted_reviewer_can_be_graded_by_a_local_judge(settings):
     The point of a per-level provider: the system under test stays where the
     product runs, and the instrument measuring it costs nothing.
     """
-    from interfaces.llm.ollama import OllamaLLM
-    from interfaces.llm.openrouter import OpenRouterLLM
+    from data.clients.llm.ollama import OllamaLLM
+    from data.clients.llm.openrouter import OpenRouterLLM
 
     meter = TokenMeter()
 
@@ -338,12 +338,12 @@ def test_a_hosted_judge_over_a_hosted_reviewer_is_not_flagged(settings):
 
 def test_an_all_local_run_is_not_flagged(settings, monkeypatch):
     """Both sides local is a fair fight; the caveat is about the mismatch."""
-    import utils.config
+    import shared.config
     from evaluation.run import grading_caveat
 
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
-    monkeypatch.setattr(utils.config, "_settings_instance", None)
-    local = utils.config.get_setting()
+    monkeypatch.setattr(shared.config, "_settings_instance", None)
+    local = shared.config.get_setting()
 
     eval_settings = evaluation.config.get_eval_settings().model_copy(update={"judge_provider": "ollama"})
 

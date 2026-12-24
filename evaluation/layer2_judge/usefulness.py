@@ -22,6 +22,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from data.clients.llm.interface import LLMInterface
 from evaluation.common.meter import TokenMeter
 from evaluation.common.progress import read_jsonl, run_saved
 from evaluation.common.prompts import USEFULNESS_PROMPT
@@ -30,9 +31,8 @@ from evaluation.config import DATA_DIR, get_eval_settings
 from evaluation.cuad.download import ensure_dataset
 from evaluation.cuad.loader import load_contracts, load_risk_categories
 from evaluation.cuad.sampling import tuning_titles
-from interfaces.llm.interface import LLMInterface
-from utils import tracing
-from utils.config import get_setting
+from shared import tracing
+from shared.config import get_setting
 
 SEVERITY_ANSWERS = ("correct", "overstated", "understated")
 

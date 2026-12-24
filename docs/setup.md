@@ -135,8 +135,8 @@ network a Docker Compose Temporal stack runs on, and reaches Temporal there as
 `temporal:7233`:
 
 ```bash
-docker compose -f workers/process_pdf_worker/Docker/docker-compose.yml up -d --build
-docker compose -f workers/legal_advice_worker/Docker/docker-compose.yml up -d --build
+docker compose -f business/workers/process_pdf_worker/Docker/docker-compose.yml up -d --build
+docker compose -f business/workers/legal_advice_worker/Docker/docker-compose.yml up -d --build
 RUN_WORKER_IN_API=false uv run main.py
 ```
 

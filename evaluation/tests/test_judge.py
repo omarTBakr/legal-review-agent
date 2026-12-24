@@ -4,9 +4,9 @@ import json
 
 import pytest
 
+from data.clients.llm.interface import LLMInterface
 from evaluation.layer2_judge.escalation import build_queue, escalation_reasons, hedges, read_queue, should_escalate, write_queue
 from evaluation.layer2_judge.judge import JudgeVerdict, score_verdict, summarize
-from interfaces.llm.interface import LLMInterface
 
 PERFECT = {
     "correctness": 1,
@@ -59,7 +59,7 @@ def test_a_reply_truncated_at_the_token_limit_is_repaired():
 
 
 def test_a_reply_with_no_json_at_all_is_an_error():
-    from exceptions.llm import LLMResponseError
+    from shared.exceptions.llm import LLMResponseError
 
     with pytest.raises(LLMResponseError):
         LLMInterface.parse_json_object("I cannot grade this.", "judge")

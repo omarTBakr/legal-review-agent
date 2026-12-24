@@ -32,11 +32,11 @@ trust.
 
 from dataclasses import dataclass, field
 
-from enums.RiskSeverity import RiskSeverity
 from evaluation.common.pipeline import ReviewResult
 from evaluation.common.spans import JACCARD_THRESHOLD, covers_any, jaccard
 from evaluation.cuad.loader import Contract, RiskCategories
-from schemas.key_risk import KeyRisk
+from shared.enums.RiskSeverity import RiskSeverity
+from shared.schemas.key_risk import KeyRisk
 
 # worst first: the order the operating points are added in
 SEVERITY_ORDER = (RiskSeverity.CRITICAL, RiskSeverity.HIGH, RiskSeverity.MEDIUM, RiskSeverity.LOW)

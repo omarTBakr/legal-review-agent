@@ -21,8 +21,8 @@ import asyncio
 import random
 from collections.abc import Awaitable, Callable
 
-from exceptions.llm import LLMError, LLMRateLimitError, LLMTimeoutError
-from utils.logger import get_logger
+from shared.exceptions.llm import LLMError, LLMRateLimitError, LLMTimeoutError
+from shared.logger import get_logger
 
 logger = get_logger(__name__)
 

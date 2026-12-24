@@ -17,17 +17,17 @@ flowchart LR
     check --> reviewer
 ```
 
-**The tools** (`chat/tools.py`), all of which only read:
+**The tools** (`business/chat/tools.py`), all of which only read:
 
 | Tool | What it does |
 |---|---|
 | `search_contracts` | Finds clauses by meaning and by words, in every current contract of the project |
 | `read_page` | One whole page |
 | `list_risks` | The risks the reviews found, by topic, severity or document |
-| `look_up_playbook` | Our example position on a kind of clause (`playbook/positions.toml`, not checked by a lawyer) |
+| `look_up_playbook` | Our example position on a kind of clause (`business/playbook/positions.toml`, not checked by a lawyer) |
 | `compare_rounds` | What changed since the last round of the same contract |
 
-**The limits are in code**, in `chat/agent.py`, because a prompt is only a
+**The limits are in code**, in `business/chat/agent.py`, because a prompt is only a
 request:
 
 - At most 4 rounds of lookups and 5 lookups in each; then the tools are taken
@@ -45,7 +45,7 @@ which takes about a minute for a long contract. With no database or no
 embedding model the clauses are ranked by words alone.
 
 **A model that cannot call tools** still answers, the way chat used to work:
-`utils/retrieval.py` picks the pages of this one review that share the
+`business/search/pages.py` picks the pages of this one review that share the
 question's words, and they go into a single prompt.
 
 The documents' text is stored during the review by `split_pages`, which already

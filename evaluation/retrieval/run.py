@@ -24,16 +24,16 @@ from pathlib import Path
 
 import numpy as np
 
+from business.search.chunking import chunk_page, split_spans
+from business.search.fusion import reciprocal_rank_fusion
+from business.search.pages import score_page, terms
+from business.search.words import rank_by_words
+from data.clients.embedder import OllamaEmbedder
 from evaluation.config import DATA_DIR, RESULTS_DIR, get_eval_settings
 from evaluation.cuad.download import ensure_dataset
 from evaluation.cuad.loader import Contract, load_contracts, load_risk_categories
 from evaluation.cuad.sampling import tuning_titles
-from retrieval.chunking import chunk_page, split_spans
-from retrieval.embedder import OllamaEmbedder
-from retrieval.fusion import reciprocal_rank_fusion
-from retrieval.words import rank_by_words
-from utils.config import get_setting
-from utils.retrieval import score_page, terms
+from shared.config import get_setting
 
 BUDGETS = (3000, 6000, 12000)
 

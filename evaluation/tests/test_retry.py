@@ -15,7 +15,7 @@ from evaluation.common.retry import (
     backoff_delay,
     with_backoff,
 )
-from exceptions.llm import LLMError, LLMRateLimitError, LLMResponseError, LLMTimeoutError
+from shared.exceptions.llm import LLMError, LLMRateLimitError, LLMResponseError, LLMTimeoutError
 
 
 class Caller:

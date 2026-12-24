@@ -17,20 +17,20 @@ exercise; the fixture suite runs the real parser over real PDFs and covers it.
 import asyncio
 from dataclasses import dataclass, field
 
-from enums.PromptName import PromptName
+from business.documents.batching import split_pages_into_batches
+from business.documents.pymupdf_parser import parse_pdf_pages
+from business.prompts import get_prompt
+from business.review.evidence import verify_risks
+from business.review.merge_risks import merged_advice, parts_for_summary
+from data.clients.llm.interface import LLMInterface
 from evaluation.common.retry import as_the_product_retries
-from exceptions.llm import LLMResponseError
-from interfaces.llm.interface import LLMInterface
-from parsers.pymupdf_parser import parse_pdf_pages
-from prompts import get_prompt
-from schemas.key_risk import KeyRisk
-from schemas.legal_advice import LegalAdvice
-from schemas.page_batch import PageBatch
-from utils.batching import split_pages_into_batches
-from utils.config import get_setting
-from utils.evidence import verify_risks
-from utils.logger import get_logger
-from utils.merge_risks import merged_advice, parts_for_summary
+from shared.config import get_setting
+from shared.enums.PromptName import PromptName
+from shared.exceptions.llm import LLMResponseError
+from shared.logger import get_logger
+from shared.schemas.key_risk import KeyRisk
+from shared.schemas.legal_advice import LegalAdvice
+from shared.schemas.page_batch import PageBatch
 
 logger = get_logger(__name__)
 
@@ -107,7 +107,7 @@ def _advice(raw: dict) -> LegalAdvice:
 
 
 async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_count: int) -> tuple[LegalAdvice, dict]:
-    """One batch, as activities/analyze_batch.py does it."""
+    """One batch, as business/activities/analyze_batch.py does it."""
     raw = await llm.complete_json(
         get_prompt(PromptName.LEGAL_ADVICE, get_setting().legal_prompt_version),
         pdf_key=document,
@@ -123,7 +123,7 @@ async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_cou
 
 
 async def _merge(llm: LLMInterface, document: str, parts: list[LegalAdvice]) -> tuple[LegalAdvice, dict | None]:
-    """The merge, as activities/merge_advice.py does it — skipped for a single batch."""
+    """The merge, as business/activities/merge_advice.py does it — skipped for a single batch."""
     if len(parts) == 1:
         return parts[0], None
 
@@ -208,7 +208,7 @@ async def review_pdf(llm: LLMInterface, document: str, path, pages_per_batch: in
     Reviews a PDF through the real parser.
 
     parse_pdf_pages holds a lock and is CPU-bound, so it goes to a thread, which
-    is also how activities/parse_pdf.py calls it.
+    is also how business/activities/parse_pdf.py calls it.
     """
     pages = await asyncio.to_thread(parse_pdf_pages, path)
 

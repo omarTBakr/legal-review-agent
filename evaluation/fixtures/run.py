@@ -19,7 +19,7 @@ from evaluation.common.models import reviewer_model
 from evaluation.common.pipeline import result_from_dict, review_pdf
 from evaluation.config import RESULTS_DIR
 from evaluation.fixtures.scorer import load_expected, score_document, summarize
-from utils.config import get_setting
+from shared.config import get_setting
 
 
 async def review_all(documents, meter: TokenMeter, pages_per_batch: int):

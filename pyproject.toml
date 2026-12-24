@@ -44,7 +44,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["parsers", "routes", "utils"]
+known-first-party = ["business", "data", "evaluation", "presentation", "shared"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's dependency-injection idiom puts these calls in argument defaults

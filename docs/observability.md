@@ -49,9 +49,9 @@ The name of the document is recorded either way.
 
 ## How it works
 
-- `interfaces/llm/traced.py` wraps whichever provider is configured, so no provider knows about tracing.
+- `data/clients/llm/traced.py` wraps whichever provider is configured, so no provider knows about tracing.
 - One review runs in several activities, and possibly several workers. The trace id is derived from the task id
-  (`utils/tracing.py`), so every process arrives at the same one.
+  (`shared/tracing.py`), so every process arrives at the same one.
 - Langfuse sends in the background. If it can't be reached, the review carries on.
 
-Tests: `tests/test_tracing.py`.
+Tests: `tests/shared/test_tracing.py`.

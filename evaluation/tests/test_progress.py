@@ -9,7 +9,7 @@ import pytest
 from evaluation.common.progress import read_jsonl, run_saved
 from evaluation.common.retry import as_the_product_retries
 from evaluation.run import check_same_run
-from exceptions.llm import LLMResponseError
+from shared.exceptions.llm import LLMResponseError
 
 
 @dataclass

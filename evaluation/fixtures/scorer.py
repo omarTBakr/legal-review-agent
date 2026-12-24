@@ -24,11 +24,11 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from enums.RiskSeverity import RiskSeverity
+from business.review.evidence import normalize
 from evaluation.common.pipeline import ReviewResult
 from evaluation.common.spans import JACCARD_THRESHOLD, jaccard
-from schemas.key_risk import KeyRisk
-from utils.evidence import normalize
+from shared.enums.RiskSeverity import RiskSeverity
+from shared.schemas.key_risk import KeyRisk
 
 EXPECTED_FILE = Path(__file__).parent / "expected.json"
 

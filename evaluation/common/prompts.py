@@ -1,8 +1,8 @@
 """The prompts only the evaluation sends.
 
-They reuse prompts.prompt.Prompt so that rendering, the missing-variable error
+They reuse shared.schemas.prompt.Prompt so that rendering, the missing-variable error
 and the way OpenRouterLLM logs a call are identical to the product's. They are
-deliberately *not* registered in prompts/__init__.py: that registry is what the
+deliberately *not* registered in business/prompts/__init__.py: that registry is what the
 service ships, and an evaluation prompt appearing in it would be a prompt the
 service could accidentally send to a client's document.
 
@@ -11,11 +11,11 @@ Prompt only ever reads `name.value`, so a local enum is enough to name them.
 
 from enum import Enum
 
-from prompts.prompt import Prompt
+from shared.schemas.prompt import Prompt
 
 
 class EvalPromptName(Enum):
-    """Names for the evaluation's own prompts, parallel to enums.PromptName."""
+    """Names for the evaluation's own prompts, parallel to shared.enums.PromptName."""
 
     CUAD_EXTRACTION = "cuad_extraction"
     JUDGE = "judge"

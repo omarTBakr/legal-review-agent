@@ -1,6 +1,6 @@
 """Settings the evaluation needs and the service does not.
 
-A separate BaseSettings rather than fields on utils.config.Settings: the
+A separate BaseSettings rather than fields on shared.config.Settings: the
 service should not have to know that an evaluation exists, and a missing
 EVAL_JUDGE_MODEL must not be able to break a deployment. Everything is prefixed
 EVAL_ and read from the same .env.

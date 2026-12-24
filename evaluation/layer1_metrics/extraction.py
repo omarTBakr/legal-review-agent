@@ -21,11 +21,11 @@ the model's behaviour on the categories that are there.
 import asyncio
 from dataclasses import dataclass, field
 
+from data.clients.llm.interface import LLMInterface
 from evaluation.common.prompts import EXTRACTION_PROMPT
 from evaluation.common.spans import JACCARD_THRESHOLD, Counts, match_spans
 from evaluation.cuad.loader import Clause, Contract
-from interfaces.llm.interface import LLMInterface
-from utils.logger import get_logger
+from shared.logger import get_logger
 
 logger = get_logger(__name__)
 

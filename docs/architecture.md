@@ -106,10 +106,10 @@ after Temporal has dropped the workflow's history.
 | Stage | What protects it |
 | --- | --- |
 | Upload | `%PDF-` magic bytes, per-file and per-request size limits, all-or-nothing storage |
-| Every route | `X-API-Key` (`utils/auth.py`); `/health` and the UI stay open |
+| Every route | `X-API-Key` (`presentation/auth.py`); `/health` and the UI stay open |
 | Model replies | `LegalAdvice.from_model` — a malformed reply, or one malformed risk in it, fails the whole reply and the model is asked again |
-| Every quote | `utils/evidence.py` checks it against the page; unverified quotes are flagged everywhere they appear |
-| Workflow changes | `tests/test_workflow_replay.py` replays captured histories, so a change cannot break a review already in flight |
+| Every quote | `business/review/evidence.py` checks it against the page; unverified quotes are flagged everywhere they appear |
+| Workflow changes | `tests/business/test_workflow_replay.py` replays captured histories, so a change cannot break a review already in flight |
 | Prompt changes | `evaluation/` — the fixture suite on every change, CUAD periodically |
 | Scratch files | `cleanup_scratch` in a `finally`, so a failed review cleans up too |
 
@@ -274,7 +274,7 @@ AIAgentError
                             TranscriptionError, SynthesisError
 ```
 
-Each domain lives in its own module (`exceptions/storage.py` and so on) and is
+Each domain lives in its own module (`shared/exceptions/storage.py` and so on) and is
 re-exported from the package, so `from exceptions import UploadError` works.
 
 Two of them deliberately inherit from a builtin as well —
@@ -282,11 +282,11 @@ Two of them deliberately inherit from a builtin as well —
 so code that only cares that a file is missing keeps working without knowing
 about this hierarchy.
 
-boto3 and pymupdf errors are translated at the boundary in `utils/utility.py`
-and `parsers/pymupdf_parser.py`, always with `raise ... from exc` so the
+boto3 and pymupdf errors are translated at the boundary in `data/storage/s3.py`
+and `business/documents/pymupdf_parser.py`, always with `raise ... from exc` so the
 original error stays attached as `__cause__`. OpenRouter failures are
 translated in `interfaces/openrouter_llm.py`: a timeout is `LLMTimeoutError`, a
 429 is `LLMRateLimitError`, a 402 (not enough credits) or any other HTTP error
 is `LLMError`, and an unusable or cut-off reply is `LLMResponseError`.
-`utils/http_errors.py` maps the domains onto HTTP status codes for both routers
+`presentation/http_errors.py` maps the domains onto HTTP status codes for both routers
 (see the table above).

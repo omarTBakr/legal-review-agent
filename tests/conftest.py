@@ -6,19 +6,19 @@ import pymupdf
 import pytest
 from botocore.exceptions import ClientError
 
-import chat.library
-import interfaces.llm.factory
-import interfaces.voice.factory
-import utils.config
-import utils.review_context
-import utils.utility
-from enums.ASRProvider import ASRProvider
-from enums.LLMProvider import LLMProvider
-from enums.PromptName import PromptName
-from enums.TTSProvider import TTSProvider
-from interfaces.llm.interface import LLMInterface
-from interfaces.voice.asr import ASRInterface
-from interfaces.voice.tts import TTSInterface
+import business.chat.library
+import business.chat.review_context
+import data.clients.llm.factory
+import data.clients.voice.factory
+import data.storage.s3
+import shared.config
+from data.clients.llm.interface import LLMInterface
+from data.clients.voice.asr import ASRInterface
+from data.clients.voice.tts import TTSInterface
+from shared.enums.ASRProvider import ASRProvider
+from shared.enums.LLMProvider import LLMProvider
+from shared.enums.PromptName import PromptName
+from shared.enums.TTSProvider import TTSProvider
 
 
 @pytest.fixture(autouse=True)
@@ -67,15 +67,15 @@ def settings(tmp_path, monkeypatch):
         monkeypatch.setenv(key, value)
 
     # these modules cache singletons, so clear them between tests
-    monkeypatch.setattr(utils.config, "_settings_instance", None)
-    monkeypatch.setattr(utils.utility, "_s3_client", None)
-    monkeypatch.setattr(interfaces.llm.factory, "_instances", {})
-    monkeypatch.setattr(interfaces.voice.factory, "_asr", {})
-    monkeypatch.setattr(interfaces.voice.factory, "_tts", {})
-    utils.review_context.clear_cache()
-    chat.library.clear_cache()
+    monkeypatch.setattr(shared.config, "_settings_instance", None)
+    monkeypatch.setattr(data.storage.s3, "_s3_client", None)
+    monkeypatch.setattr(data.clients.llm.factory, "_instances", {})
+    monkeypatch.setattr(data.clients.voice.factory, "_asr", {})
+    monkeypatch.setattr(data.clients.voice.factory, "_tts", {})
+    business.chat.review_context.clear_cache()
+    business.chat.library.clear_cache()
 
-    return utils.config.get_setting()
+    return shared.config.get_setting()
 
 
 class FakeS3Client:
@@ -114,7 +114,7 @@ class FakeS3Client:
 def s3(monkeypatch):
     """Replaces the real S3 client with the in-memory fake."""
     client = FakeS3Client()
-    monkeypatch.setattr(utils.utility, "_s3_client", client)
+    monkeypatch.setattr(data.storage.s3, "_s3_client", client)
     return client
 
 
@@ -194,7 +194,7 @@ DEFAULT_ADVICE = {
 def llm(monkeypatch):
     """Installs a FakeLLM for every provider the factory might be asked for."""
     fake = FakeLLM()
-    monkeypatch.setattr(interfaces.llm.factory, "_instances", {provider: fake for provider in LLMProvider})
+    monkeypatch.setattr(data.clients.llm.factory, "_instances", {provider: fake for provider in LLMProvider})
     return fake
 
 
@@ -231,8 +231,8 @@ class FakeVoice(ASRInterface, TTSInterface):
 def voice(monkeypatch):
     """Installs a FakeVoice for every ASR and TTS provider."""
     fake = FakeVoice()
-    monkeypatch.setattr(interfaces.voice.factory, "_asr", {provider: fake for provider in ASRProvider})
-    monkeypatch.setattr(interfaces.voice.factory, "_tts", {provider: fake for provider in TTSProvider})
+    monkeypatch.setattr(data.clients.voice.factory, "_asr", {provider: fake for provider in ASRProvider})
+    monkeypatch.setattr(data.clients.voice.factory, "_tts", {provider: fake for provider in TTSProvider})
     return fake
 
 

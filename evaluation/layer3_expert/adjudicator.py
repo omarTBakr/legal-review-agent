@@ -26,10 +26,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from data.clients.llm.interface import LLMInterface
 from evaluation.common.prompts import ADJUDICATION_PROMPT
 from evaluation.common.retry import with_backoff
-from interfaces.llm.interface import LLMInterface
-from utils.logger import get_logger
+from shared.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -318,7 +318,7 @@ async def main_async(arguments) -> dict:
     from evaluation.common.meter import TokenMeter
     from evaluation.config import get_eval_settings
     from evaluation.layer2_judge.escalation import read_queue
-    from utils.config import get_setting
+    from shared.config import get_setting
 
     settings = get_setting()
     eval_settings = get_eval_settings()
