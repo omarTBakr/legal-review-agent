@@ -39,7 +39,7 @@ request:
 - A cited page that no tool returned is flagged for checking by hand, and an
   answer that cites none says so.
 
-**Search** is described in `retrieval/`. A document is prepared for it while its
+**Search** is in `business/search/`, over the clauses kept by `data/database/chunk_store.py`. A document is prepared for it while its
 review runs; one reviewed earlier is prepared the first time somebody searches,
 which takes about a minute for a long contract. With no database or no
 embedding model the clauses are ranked by words alone.

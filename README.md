@@ -68,7 +68,8 @@ flowchart TD
 ```
 
 Built with **Temporal**, **FastAPI**, S3-compatible storage, and models from **OpenRouter**, **NVIDIA** or a local
-**Ollama**. Every stage with real data sizes: [docs/architecture.md](docs/architecture.md).
+**Ollama**. The code is three tiers, `presentation`, `business` and `data`, over a `shared` base, and a test keeps imports
+pointing down. Every stage with real data sizes: [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
 
@@ -92,7 +93,8 @@ Every setting, and the Docker setup: [docs/setup.md](docs/setup.md).
 
 | | |
 |---|---|
-| [Architecture](docs/architecture.md) | stages, the complete workflow, folders, exceptions |
+| [Architecture](docs/architecture.md) | stages, the complete workflow, the three tiers and where to change what |
+| [Diagrams](software_engineering/README.md) | user stories, use cases, sequence and class diagrams |
 | [How it works](docs/how_it_works.md) | parsing, review, projects, the emailed report |
 | [Questions and voice](docs/voice_and_chat.md) | chat about a review, speech in and out |
 | [Setup and running](docs/setup.md) | requirements, every environment variable, ports |

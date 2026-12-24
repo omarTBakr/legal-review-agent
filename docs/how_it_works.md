@@ -20,7 +20,7 @@ Each run gets a short random id, so `report.pdf` uploaded twice becomes
 Both the PDF and its Markdown share the same run id, and the workflow id is
 derived from the PDF key so a retried upload deduplicates.
 
-Retry behaviour comes from named policies in `enums/RetryPolicy/` rather than
+Retry behaviour comes from named policies in `shared/enums/RetryPolicy/` rather than
 being spelled out at each call site: `StorageRetryPolicy()` retries three times
 with a one-second initial backoff, `ParsingRetryPolicy()` twice with a
 five-second one, and `StrictRetryPolicy()` does not retry at all. Storage steps
@@ -104,7 +104,7 @@ The model is whatever `OPENROUTER_MODEL` names. The client asks for JSON output
 and validates the reply either way, so choose a model that follows JSON
 instructions reliably. Activities ask `data.clients.llm.get_llm()` for the model and
 never import a vendor client, so another provider is one more `LLMInterface`
-implementation registered in `interfaces/llm_factory.py`.
+implementation registered in `data/clients/llm/factory.py`.
 
 ### Projects
 

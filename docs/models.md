@@ -3,7 +3,7 @@
 ## Choosing a provider
 
 `LLM_PROVIDER` picks where the reviewer runs. All three speak the same
-interface, so nothing above `interfaces/llm/` knows the difference:
+interface, so nothing above `data/clients/llm/` knows the difference:
 
 | Provider | Where it runs | What it costs |
 | --- | --- | --- |

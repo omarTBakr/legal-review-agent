@@ -121,9 +121,7 @@ fixture suite over invented contracts, and one model per level so nothing grades
 its own output. It can run entirely on a local model, for nothing — see
 [Running on a local model](models.md#running-on-a-local-model).
 
-## Layout
-
-### Architecture
+## The running system
 
 ```mermaid
 flowchart LR
@@ -148,106 +146,125 @@ worker polls its own queue, so the two pipelines scale and fail independently,
 and only the legal worker talks to the model. The queue names shown are the
 defaults (`TEMPORAL_TASK_QUEUE`, `LEGAL_TASK_QUEUE`).
 
+## The three tiers
+
+```mermaid
+flowchart TD
+    presentation["<b>presentation</b><br/>what faces the user<br/>routes, auth, HTTP errors, response bodies, ui/"]
+    business["<b>business</b><br/>what the product does<br/>use cases, workflows, review rules, search, chat, prompts"]
+    data["<b>data</b><br/>what reaches outside<br/>bucket, databases, models, voice, mail, Temporal"]
+    shared["<b>shared</b><br/>used by every tier<br/>settings, logging, tracing, enums, exceptions, dataclasses"]
+    presentation --> business --> data
+    presentation --> shared
+    business --> shared
+    data --> shared
+```
+
+**The rule:** an import may only point down.
+
+| Tier | May import |
+| --- | --- |
+| `presentation` | `business`, `shared` |
+| `business` | `data`, `shared` |
+| `data` | `shared` |
+| `shared` | none of them |
+
+`tests/test_architecture.py` reads every import in the four folders, also the ones inside functions and
+`TYPE_CHECKING` blocks, and fails when one breaks the rule. There are no exceptions today; one would have to be
+listed there with its reason.
+
+What follows from it:
+
+- **A route has no logic.** It reads the request, calls one function of `business/use_cases/`, and shapes the reply.
+- **A use case knows nothing about HTTP.** It raises `NotFoundError`, `ConflictError` or `ValidationError`, and
+  `presentation/http_errors.py` turns them into 404, 409 and 400.
+- **Models sit behind an interface.** `LLMInterface` is in `data/clients/llm/`, and business code asks `get_llm()` for
+  "the model". The `Prompt` dataclass is in `shared/schemas/`, because the clients take one; the prompt texts are in
+  `business/prompts/`.
+- `main.py` and `worker.py` at the root only start things. `evaluation/`, `scripts/` and `tests/` are clients of the
+  app and may import any tier; nothing in a tier imports them. `voice/` is a separate project.
+
+### I want to change X, look in Y
+
+| I want to change | Look in |
+| --- | --- |
+| An endpoint, its parameters or its reply | `presentation/routes/`, `presentation/responses/` |
+| The web page | `presentation/ui/` |
+| Which error gives which status code | `presentation/http_errors.py` |
+| What happens when a review is submitted, answered or cancelled | `business/use_cases/legal_reviews.py` |
+| The order of the review's steps, timeouts, the wait for a person | `business/workflows/workflow_legal_review.py` |
+| One step of the review | `business/activities/` |
+| What the model is told | `business/prompts/`, and read [prompts.md](prompts.md) first |
+| How a quote is checked, risks are merged or rounds are compared | `business/review/` |
+| What the emailed report looks like | `business/review/report.py` |
+| What the chat can look up, and its limits | `business/chat/tools.py`, `business/chat/agent.py` |
+| Our position on a kind of clause | `business/playbook/positions.toml` |
+| How a clause is found | `business/search/` |
+| How a PDF is read, or cut into batches | `business/documents/` |
+| Where something is kept in the bucket | `data/storage/` |
+| A table, or a query | `data/database/`, with a new Alembic migration |
+| A model provider, the voice client, the mail server | `data/clients/` |
+| A setting | `shared/config.py`, and `.env.example` |
+| Which topic a risk is listed under | `shared/risk_groups.py` |
+
 ### Directory tree
 
 ```text
 legal-review-agent/
-├── main.py                         FastAPI app: routes, /health, the UI mount, uvicorn entrypoint
-├── worker.py                       PDF worker entrypoint (uv run worker.py)
-├── ui/                             browser UI served at /ui, ES modules, no build step
-│   ├── index.html
-│   ├── styles.css
-│   └── js/
-│       ├── main.js                 boot and routing between views
-│       ├── router.js, sidebar.js, store.js
-│       ├── api.js                  every call the page makes, paths in one table
-│       ├── dom.js, format.js, labels.js
-│       └── views/                  new-review, review, results, projects, project
-├── routes/
-│   ├── process.py                  POST /process, GET /process/{task_id}
-│   ├── legal.py                    POST /legal, GET /legal/{task_id}, POST /legal/{task_id}/respond
-│   ├── projects.py                 POST/GET /projects, GET /projects/{id}, and its stored reviews
-│   ├── chat.py                     questions about a finished review
-│   └── voice.py                    /voice/transcribe and /voice/speak, proxied to voice/
-├── workflows/
-│   ├── workflow_process_pdf.py     ProcessPdfWorkflow
-│   └── workflow_legal_review.py    LegalReviewWorkflow: concurrency cap, human wait, queries
-├── activities/                     one Temporal activity per file
-│   ├── upload_pdf.py               PDF -> S3_PDF_BUCKET
-│   ├── download_pdf.py             S3_PDF_BUCKET -> local scratch (both pipelines)
-│   ├── parse_pdf.py                PDF -> Markdown
-│   ├── upload_md.py                Markdown -> S3_PARSED_MDS
-│   ├── download_md.py              S3_PARSED_MDS -> local scratch
-│   ├── split_pages.py              pages -> batches of LEGAL_PAGES_PER_BATCH
-│   ├── analyze_batch.py            one batch -> the model -> validated advice
-│   ├── merge_advice.py             per-batch advice -> one review
-│   ├── human_followup.py           revises advice with a human's answer
-│   ├── upload_advice.py            advice JSON -> S3_LEGAL_ADVICE
-│   └── send_report.py              the finished review -> an email
-├── workers/
-│   ├── process_pdf_worker/         the PDF -> Markdown worker
-│   │   ├── process_pdf_worker.py
-│   │   ├── __main__.py             uv run python -m business.workers.process_pdf_worker
-│   │   └── Docker/                 Dockerfile, docker-compose.yml
-│   └── legal_advice_worker/        the legal review worker
-│       ├── legal_advice_worker.py
-│       ├── __main__.py             uv run python -m business.workers.legal_advice_worker
-│       └── Docker/                 Dockerfile, docker-compose.yml
-├── interfaces/
-│   ├── llm_interface.py            LLMInterface: JSON extraction, repair, validation
-│   ├── openrouter_llm.py           the OpenRouter client
-│   ├── llm_factory.py              get_llm(), chosen by LLM_PROVIDER
-│   ├── asr_interface.py, tts_interface.py
-│   ├── voice_service.py            the HTTP client for voice/
-│   └── voice_factory.py            get_asr(), get_tts()
-├── prompts/                        one prompt per file, looked up by PromptName
-│   ├── prompt.py                   the Prompt dataclass
-│   ├── legal_advice_v1.py, _v2.py   the review; the newest version is used, see prompts.md
-│   ├── merge_advice_v1.py, _v2.py
-│   ├── human_followup.py
-│   └── review_chat.py              the only prompt whose reply is prose, not JSON
-├── schemas/                        one dataclass file per activity and workflow input/output,
-│                                   plus LegalAdvice, KeyRisk, PageBatch and Project
-├── enums/                          TaskStatus, RiskSeverity, ReviewDecision, PromptName, LLMProvider
-│   └── RetryPolicy/                StorageRetryPolicy, ParsingRetryPolicy, StrictRetryPolicy,
-│                                   LLMRetryPolicy, RetryProfile
-├── exceptions/                     AIAgentError and its config, llm, parsing, storage,
-│                                   validation, workflow and notification families
-├── parsers/
-│   └── pymupdf_parser.py           parse_pdf, parse_pdf_pages, parse_pdf_to_file
-├── utils/
-│   ├── config.py                   pydantic-settings Settings, loaded from .env
-│   ├── create_worker.py            create_worker() factory
-│   ├── temporal_client.py          get_temporal_client
-│   ├── utility.py                  get_s3_client, upload_s3_file, download_s3_file, build_run_artifacts
-│   ├── store_upload.py             validate_upload, store_upload, store_uploads
-│   ├── batching.py                 split_pages_into_batches, page markers
-│   ├── evidence.py                 checks each risk's quote against its pages
-│   ├── merge_risks.py              the risks of several batches -> one list
-│   ├── projects.py                 projects as folders in the bucket
-│   ├── advice_store.py             where advice lives, and reading it back
-│   ├── mailer.py                   one email over SMTP
-│   ├── report.py                   a finished review as HTML
-│   ├── retrieval.py                which pages a question is about
-│   ├── chat_store.py               the chat thread, stored beside its review
-│   ├── audio_store.py              the recordings, stored beside the thread
-│   ├── responses.py                the JSON bodies the /process endpoints return
-│   ├── legal_responses.py          the JSON bodies the /legal endpoints return
-│   ├── http_errors.py              exception -> HTTP status mapping
+├── main.py                         starts the API (uv run main.py)
+├── worker.py                       starts the PDF worker (uv run worker.py)
+├── presentation/
+│   ├── app.py                      the FastAPI app: routers, /health, the UI mount, the optional in-process worker
+│   ├── auth.py                     the X-API-Key check
+│   ├── http_errors.py              exception -> HTTP status
+│   ├── routes/                     process, legal, projects, chat, voice
+│   ├── responses/                  the JSON bodies of /process and /legal
+│   └── ui/                         browser UI served at /ui, ES modules, no build step
+│       └── js/                     main, router, store, api (every call the page makes), views/
+├── business/
+│   ├── use_cases/                  one function per thing a user can ask for
+│   │   ├── legal_reviews.py        submit, follow, answer, cancel, mark up the PDF
+│   │   ├── pdf_processing.py       PDF -> Markdown: submit, follow, cancel
+│   │   ├── projects.py             create, open, register, compare, read a stored review
+│   │   ├── chat.py                 prepare a question, answer it, store the turn
+│   │   ├── voice.py                transcribe a question, read an answer aloud
+│   │   ├── idempotency.py          one submission per Idempotency-Key
+│   │   └── tasks.py                status and cancellation, for both pipelines
+│   ├── workflows/                  ProcessPdfWorkflow, LegalReviewWorkflow
+│   ├── activities/                 one Temporal activity per file
+│   ├── workers/                    create_worker(), and one folder per worker with its Docker/ files
+│   ├── documents/                  store_upload, pymupdf_parser, batching (page markers)
+│   ├── review/                     evidence, merge_risks, spans, compare, register, report, annotate
+│   ├── search/                     chunking, words (BM25), fusion, search, project (indexing), pages
+│   ├── chat/                       agent (the loop), tools, library, review_context
+│   ├── playbook/                   positions.toml and its lookup
+│   └── prompts/                    one prompt per file, looked up by PromptName
+├── data/
+│   ├── storage/                    s3 (the client), projects, advice_store, chat_store, audio_store
+│   ├── database/                   engine, tables, chunk_store, submission_claims (SQLite), migrations/
+│   └── clients/                    llm/, voice/, embedder, mailer, temporal_client
+├── shared/
+│   ├── config.py                   Settings, loaded from .env
+│   ├── logger.py, tracing.py       logging, and Langfuse
+│   ├── api_key.py                  the name of the key's header
 │   ├── workflow_ids.py             task id <-> workflow id
-│   └── logger.py                   setup_logging, get_logger
-├── tests/                          pytest suite, one file per module; offline, no credentials needed
+│   ├── risk_groups.py              which topic a risk belongs to
+│   ├── enums/                      TaskStatus, RiskSeverity, ReviewDecision, PromptName, providers, RetryPolicy/
+│   ├── exceptions/                 AIAgentError and its families
+│   └── schemas/                    dataclasses: activity inputs and outputs, LegalAdvice, KeyRisk, Project, Prompt, Chunk
+├── tests/                          pytest suite, in the same four folders, plus test_architecture.py; offline
+├── evaluation/                     measures the review, see evaluation/README.md
 ├── voice/                          the speech service: its own uv project and image
-│   ├── main.py                     /health, /transcribe, /speak
-│   ├── asr.py, tts.py, audio.py    the models, and the WAV handling around them
-│   ├── quantization.py             4-bit and 8-bit loading, with a fallback
-│   └── Docker/                     Dockerfile and compose, with the GPU passed through
-├── images/                         the logo and the walkthrough recording used in this README
+├── scripts/                        capture a workflow history, set up Langfuse
+├── software_engineering/           user stories and UML diagrams, PlantUML with rendered PNGs
+├── docs/                           this documentation, and slides/
+├── observability/                  Langfuse in Docker
+├── images/, testingDocs/           pictures, and the two sample contracts
+├── docker-compose.yml, alembic.ini PostgreSQL with pgvector, and its migrations
 ├── .github/workflows/lint.yml      CI: black, ruff and pytest on every push
 ├── .pre-commit-config.yaml         the same checks before every commit
 ├── .env.example                    every setting, with its default
 ├── pyproject.toml, uv.lock         dependencies, managed with uv
-├── LICENSE                         MIT
 ├── assets/                         local scratch space (gitignored)
 └── setup/                          Temporal server samples, cloned separately (gitignored)
 ```
@@ -261,10 +278,14 @@ escape uncaught.
 ```
 AIAgentError
 +-- ConfigurationError      MissingSettingError, InvalidSettingError
-+-- ValidationError         UnsupportedFileTypeError, EmptyFileError, TooManyFilesError
++-- ValidationError         UnsupportedFileTypeError, EmptyFileError, TooManyFilesError,
+|                           UploadTooLargeError
++-- NotFoundError
++-- ConflictError           IdempotencyConflict
 +-- StorageError            StorageConnectionError, UploadError, DownloadError,
 |                           ObjectNotFoundError, LocalFileNotFoundError
 +-- ParsingError            PdfNotFoundError, InvalidPdfError
++-- RetrievalError          EmbeddingError
 +-- LLMError                LLMConfigurationError, LLMTimeoutError,
 |                           LLMRateLimitError, LLMResponseError
 +-- WorkflowError           ActivityFailedError, TemporalConnectionError,
@@ -275,7 +296,7 @@ AIAgentError
 ```
 
 Each domain lives in its own module (`shared/exceptions/storage.py` and so on) and is
-re-exported from the package, so `from exceptions import UploadError` works.
+re-exported from the package, so `from shared.exceptions import UploadError` works.
 
 Two of them deliberately inherit from a builtin as well —
 `LocalFileNotFoundError` and `PdfNotFoundError` are both `FileNotFoundError` —
@@ -285,8 +306,7 @@ about this hierarchy.
 boto3 and pymupdf errors are translated at the boundary in `data/storage/s3.py`
 and `business/documents/pymupdf_parser.py`, always with `raise ... from exc` so the
 original error stays attached as `__cause__`. OpenRouter failures are
-translated in `interfaces/openrouter_llm.py`: a timeout is `LLMTimeoutError`, a
+translated in `data/clients/llm/openai_compatible.py` and `openrouter.py`: a timeout is `LLMTimeoutError`, a
 429 is `LLMRateLimitError`, a 402 (not enough credits) or any other HTTP error
 is `LLMError`, and an unusable or cut-off reply is `LLMResponseError`.
-`presentation/http_errors.py` maps the domains onto HTTP status codes for both routers
-(see the table above).
+`presentation/http_errors.py` maps the domains onto HTTP status codes for every router.

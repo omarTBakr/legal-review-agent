@@ -163,7 +163,7 @@ with a 202 and the task simply stays `processing` until a worker appears.
 ### Browser UI
 
 `http://127.0.0.1:8000/` opens a UI for the legal review pipeline (see
-[Demo](demo.md#demo)). It lives in `ui/` as plain HTML, CSS and
+[Demo](demo.md#demo)). It lives in `presentation/ui/` as plain HTML, CSS and
 JavaScript with no build step, and the API serves it at `/ui`. Upload several
 PDFs, watch each document's progress, answer the model's questions as they
 come up, and read each document's results as soon as it finishes, without

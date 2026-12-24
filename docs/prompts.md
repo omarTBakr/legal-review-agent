@@ -1,6 +1,6 @@
 # Prompts and their versions
 
-Each prompt is a file in [`prompts/`](../prompts). One that changes gets a **new file and a higher version**; the old
+Each prompt is a file in [`business/prompts/`](../business/prompts). One that changes gets a **new file and a higher version**; the old
 file stays as it was.
 
 ```python

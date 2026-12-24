@@ -3,9 +3,9 @@
 ## Temporal activities
 
 Every pipeline step is a Temporal activity, one per file. Each is a thin
-wrapper: it takes a dataclass from `schemas/`, performs one side effect, and
-returns a dataclass. The real work stays in `utils/`, `parsers/`, `interfaces/`
-and `prompts/` so it stays testable without a Temporal server.
+wrapper: it takes a dataclass from `shared/schemas/`, performs one side effect, and
+returns a dataclass. The real work stays in `business/documents/`, `business/review/`
+and the data tier, so it stays testable without a Temporal server.
 
 The PDF pipeline:
 
@@ -28,12 +28,12 @@ The legal review, which reuses `download_pdf`:
 | `business/activities/upload_advice.py` | `shared/schemas/upload_advice.py` | Advice JSON into `S3_LEGAL_ADVICE` |
 | `business/activities/send_report.py` | `shared/schemas/send_report.py` | The finished review into an email |
 
-`activities.PDF_ACTIVITIES` and `activities.LEGAL_ACTIVITIES` are the two lists
+`PDF_ACTIVITIES` and `LEGAL_ACTIVITIES` in `business/activities` are the two lists
 to hand a `Worker(activities=...)`, and `ALL_ACTIVITIES` is both.
 
 The schema folder is called `schemas/` rather than `dataclasses/` on purpose: a
-top-level package named `dataclasses` shadows the standard library module and
-breaks pydantic, temporalio and fastapi on import.
+top-level package named `dataclasses` would shadow the standard library module and
+break pydantic, temporalio and fastapi on import.
 
 ### Logging
 
@@ -98,14 +98,14 @@ Each worker is self-contained, so a new one is a new directory rather than an
 edit to a shared file:
 
 ```
-workers/process_pdf_worker/
+business/workers/process_pdf_worker/
     __init__.py                re-exports create_/run_process_pdf_worker
     __main__.py                so `python -m business.workers.process_pdf_worker` runs it
     process_pdf_worker.py      the worker itself
     Docker/Dockerfile          runs it as a standalone container
     Docker/docker-compose.yml  same, with a persistent volume
 
-workers/legal_advice_worker/
+business/workers/legal_advice_worker/
     __init__.py                re-exports create_/run_legal_advice_worker
     __main__.py                so `python -m business.workers.legal_advice_worker` runs it
     legal_advice_worker.py     the worker itself
@@ -116,7 +116,7 @@ workers/legal_advice_worker/
 ### Running a worker in Docker
 
 The build context is the **project root**, not the Docker directory, because
-the worker imports `activities/`, `workflows/`, `utils/` and friends:
+the image needs `business/`, `data/` and `shared/`. It leaves `presentation/` out:
 
 ```bash
 docker build -f business/workers/process_pdf_worker/Docker/Dockerfile -t legal-review-agent-process-pdf-worker .
@@ -197,7 +197,7 @@ The compose service sets `restart: unless-stopped`, so a crashed worker comes
 back on its own. An explicit `docker stop` or `docker kill` is treated as
 deliberate and is not undone.
 
-Retry policies live under `enums/RetryPolicy/`, one per file:
+Retry policies live under `shared/enums/RetryPolicy/`, one per file:
 
 ```
 shared/enums/RetryPolicy/StorageRetryPolicy.py   3 attempts, 1s backoff, 30s cap
@@ -210,13 +210,13 @@ shared/enums/RetryPolicy/RetryProfile.py         the enum + get_retry_policy()
 They are re-exported from both packages, so either import works:
 
 ```python
-from enums import StorageRetryPolicy
-from enums.RetryPolicy.StorageRetryPolicy import StorageRetryPolicy
+from shared.enums import StorageRetryPolicy
+from shared.enums.RetryPolicy.StorageRetryPolicy import StorageRetryPolicy
 ```
 
 
 ```python
-from enums.RetryPolicy import StorageRetryPolicy, ParsingRetryPolicy, StrictRetryPolicy
+from shared.enums.RetryPolicy import StorageRetryPolicy, ParsingRetryPolicy, StrictRetryPolicy
 
 execute_activity(..., retry_policy=StorageRetryPolicy())
 ```
