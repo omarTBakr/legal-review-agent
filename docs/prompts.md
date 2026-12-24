@@ -42,13 +42,28 @@ LEGAL_PROMPT_VERSION=2 uv run python -m evaluation.run --split tuning --no-extra
 
 ## What was measured
 
-The 50 tuning contracts, 572 risky passages marked by lawyers, `nemotron-3.5-super-vl-120b` as the reviewer.
+`nemotron-3.5-super-vl-120b` as the reviewer. "Found" counts every risky passage marked by lawyers that some quote
+matches. The strict count credits a risk with one passage only, although lawyers often mark one clause under two types.
 
-| Review prompt | Pages per part | Passages some quote matches | Strict count | Risks per contract | Failed reviews |
+**Choosing, on the 50 tuning contracts (572 passages)**
+
+| Review prompt | Pages per part | Found | Strict | Risks per contract | Failed reviews |
 |---|---|---|---|---|---|
 | 1 | 10 | 34.4% | 27.6% | 21 | 2 |
 | 2 | 10 | 66.6% | 54.7% | 56 | 0 |
+| 2 | 5 | 74.0% | 59.8% | 66 | 0 |
 
-The strict count credits a risk with one passage only, although lawyers often mark one clause under two types. On the
-contracts finished so far, 5-page parts find more again, and 5 is the default. **These are the contracts the prompt was
-chosen on.** The number to quote is the one on the other 460.
+**The result, on the 460 contracts nothing was chosen on (6,500 passages)**
+
+| | Found | Strict | Risks per contract | Quotes verified | Failed reviews |
+|---|---|---|---|---|---|
+| Before: prompt 1, 30 pages, merged by the model | 22.6% | 17.4% | 12 | 87.6% | 5 |
+| After: prompt 2, 5 pages, merged by code | **65.9%** | **55.4%** | 68 | 94.9% | 0 |
+
+On all 510 contracts (7,072 passages) the new version finds 66.6%, or 55.9% by the strict count.
+
+**What this doesn't show**
+
+- Whether the other risks are useful. Most of the 68 match no marked passage, and nobody has graded them yet.
+- How they are ranked. The critical and high ones alone, 13 per contract, cover 24% of the passages. Many passages CUAD
+  marks are ordinary terms, so that isn't an error in itself, but a reader who stops there sees no more of them than before.
