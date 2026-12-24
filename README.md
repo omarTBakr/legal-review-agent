@@ -8,6 +8,10 @@
   Contract risk review with a human in the loop
 </p>
 
+<p align="center">
+  <i>Built during my internship at D-HUB.</i>
+</p>
+
 Upload contracts and get the legal risks in each one, worst first, with the passage each risk rests on. Plain code
 checks every quote against the document, and when the model needs a fact only you know, the review pauses and asks.
 
@@ -28,6 +32,21 @@ waits for the model are fast-forwarded. [What it shows, step by step](docs/demo.
 - **Hands over.** A marked-up PDF, a risk register per client, JSON, or an emailed report.
 - **Survives restarts.** Every review is a Temporal workflow, so a crash continues where it stopped.
 - **Traces every model call** in Langfuse, without the contract text unless you ask for it.
+
+## Results
+
+Measured on [CUAD](https://www.atticusprojectai.org/cuad), 510 real commercial contracts in which lawyers marked the
+risky passages. These are the 460 that no prompt or setting was chosen on, reviewed by `nemotron-3.5-super-vl-120b`:
+
+| 460 held-out contracts, 6,500 passages | |
+|---|---|
+| Risky passages found: a quote closely matches what the lawyers marked | **70.3%** |
+| Risky passages with at least 60% of their text quoted | **96.1%** |
+| Quotes that are really in the contract | **99.9%** |
+| Reviews that failed | 0 |
+
+It lists about 82 risks per contract, most of them ordinary terms rated low or medium. How this was measured, every
+prompt that was tried and what the numbers don't show: [docs/prompts.md](docs/prompts.md).
 
 ## How it works
 
@@ -108,6 +127,7 @@ Every setting, and the Docker setup: [docs/setup.md](docs/setup.md).
 
 - It finds risks for a lawyer to judge. It isn't legal advice.
 - A checked quote proves the passage exists, not that the risk is right.
+- It rates some risks more severe than they are, and three in ten passages marked by lawyers have no closely matching quote.
 - Accounts are off until you set `ACCOUNTS_ENABLED=true`. A project has one owner; it cannot be shared with a colleague yet.
 
 ## License

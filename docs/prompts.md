@@ -24,8 +24,9 @@ get_prompt(PromptName.LEGAL_ADVICE, version=1)  # an older one, to compare or to
 | `legal_advice` | 5 | the sentence left out of a quote is a risk of its own; severity spelled out, because 27% were too severe |
 | `legal_advice` | 6 | get the clause right first, and give a consequence only when the clause shows it |
 | `legal_advice` | 7 | sentence numbers in place of copied quotes, under a schema |
+| `legal_advice` | 8 | the wording of version 3, with only the sentence numbers and the schema of version 7 |
 | `second_look` | 1 | reads the clauses no risk was quoted from |
-| `second_look` | 2, 3, 4, 5 | the same changes as `legal_advice` 4, 5, 6 and 7 |
+| `second_look` | 2, 3, 4, 5, 6 | the same changes as `legal_advice` 4, 5, 6, 7 and 8 |
 | `citation_reflect` | 1 | shows the model its citations that failed a check and asks for corrections |
 | `citation_reflect` | 2 | corrects the quote only, no longer the description |
 | `citation_look_up` | 1 | searches the contract for a quote that is not in it |
@@ -72,14 +73,51 @@ matches. The strict count credits a risk with one passage only, although lawyers
 | 2 | 10 | 66.6% | 54.7% | 56 | 0 |
 | 2 | 5 | 74.0% | 59.8% | 66 | 0 |
 
+**Versions 4 to 8, on the same 50 contracts**
+
+Tuning went on a smaller free model of the same family, `nemotron-3.5-lightning-30b`, and the survivors were tried on
+the 120B. "Mostly quoted" counts a passage when most of its words are in some quote. The same prompt run twice gave
+strict counts 3.8 points apart and "mostly quoted" 4.4 points apart, so smaller differences are chance.
+
+| Small model, 48 contracts | Strict | Mostly quoted | Quotes verified | Risks per contract | Kept? |
+|---|---|---|---|---|---|
+| 3, first run | 55.0% | 72.1% | 93.8% | 49 | |
+| 3, second run | 51.2% | 67.7% | 95.5% | 48 | |
+| 4 | 54.8% | 67.9% | 95.9% | 48 | no: it invented consequences |
+| 4, with the citation agent | 55.8% | 64.5% | 97.5% | 47 | no: it cut long quotes short |
+| 5 | 55.6% | 67.4% | 96.3% | 45 | no: no gain |
+| 6 | | | | | stopped after 11 contracts, for 7 |
+| 7, first run | 60.2% | 86.5% | 99.7% | 69 | tried on the 120B |
+| 7, second run | 61.5% | 84.3% | 99.6% | 69 | |
+
+| 120B, 50 contracts | Strict | Mostly quoted | Quotes verified | Risks per contract | Useful findings | Too severe |
+|---|---|---|---|---|---|---|
+| 2 | 61.5% | 83.7% | 94.4% | 64 | | |
+| 3, with the second look | 63.8% | 90.2% | 95.3% | 72 | 64% ± 8 | 16% |
+| 7 | 69.2% | 96.9% | 99.8% | 88 | 49% ± 8 | 21% |
+| **8** | 62.8% | 96.5% | 99.9% | 75 | **72% ± 7** | 25% |
+
+Version 7 found the most and was still dropped. It reported routine steps ("send a list of programmes") as risks, so half
+of what a client would read was not worth reading. Version 8 keeps what made its quotes reliable and goes back to the
+wording before it. That fix was made after the five planned rounds, on the same 50 contracts, and before any held-out
+contract was read with it. "Useful" is the judge model's opinion of 150 random findings from each version.
+
 **The result, on the 460 contracts nothing was chosen on (6,500 passages)**
 
-| | Found | Strict | Risks per contract | Quotes verified | Failed reviews |
-|---|---|---|---|---|---|
-| Before: prompt 1, 30 pages, merged by the model | 22.6% | 17.4% | 12 | 87.6% | 5 |
-| After: prompt 2, 5 pages, merged by code | **65.9%** | **55.4%** | 68 | 94.9% | 0 |
+| | Found | Strict | Mostly quoted | Quotes verified | Risks per contract | Failed reviews |
+|---|---|---|---|---|---|---|
+| Prompt 1, 30 pages, merged by the model | 22.6% | 17.4% | | 87.6% | 12 | 5 |
+| Prompt 2, 5 pages, merged by code | 65.9% | 55.4% | 78.5% | 94.9% | 68 | 0 |
+| **Prompt 8, with the second look and sentence numbers** | **70.3%** | **60.0%** | **96.1%** | **99.9%** | 82 | 0 |
 
-On all 510 contracts (7,072 passages) the new version finds 66.6%, or 55.9% by the strict count.
+Prompt 8 was run once on all 510 contracts, after the code and prompts were frozen. "Found" needs a quote that closely
+matches the passage, so a quote that is much longer fails it. "Mostly quoted" needs 60% of the passage inside a quote
+and forgives length; prompt 8 quotes 59 words on average against 50, which helps the second and hurts the first.
+
+| Found | All 510 (7,072 passages) | 460 held out | 50 used for tuning |
+|---|---|---|---|
+| Prompt 2 | 66.6% | 65.9% | 74.5% |
+| Prompt 8 | 70.5% | 70.3% | 72.7% |
 
 **Are the findings right?** The judge read the 4,085 findings that match a marked passage and passed 89.2%. Its lowest
 marks went to the quotes, usually too long (0.74), and to explanations that only repeat the clause (0.75).

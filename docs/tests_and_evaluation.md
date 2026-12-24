@@ -86,13 +86,18 @@ itself:
 | Level | What it does | Sees |
 | --- | --- | --- |
 | Layer 1 | Span recall against CUAD's annotations, and a CUAD-shaped extraction task | everything |
-| Layer 2 | A stronger model grades each matched finding on a four-part rubric | every matched finding |
+| Layer 2 | Another model, ideally a stronger one, grades each matched finding on a four-part rubric | every matched finding |
 | Layer 3 | The strongest model re-decides only what layer 2 escalated, and says which cases still need a lawyer | the escalations |
 
 The headline is the **end-to-end miss rate**: risky clauses no layer caught.
 Every other number is labelled for what it is *and is not* comparable to — the
 suite's own README lists fourteen known weaknesses, including the ones that will
 still get the numbers quoted wrongly.
+
+**Latest result:** 70.3% of the risky passages found on 460 held-out contracts, with
+`nemotron-3.5-super-vl-120b` as the reviewer. The judge for it, `qwen4-35b`, is smaller than the
+reviewer, so its grades are a second opinion and not proof. All the numbers are in
+[prompts.md](prompts.md#what-was-measured).
 
 The corpus is CUAD v1 (510 contracts, 13,823 annotated spans), downloaded on
 demand with a pinned SHA-256 and never committed.
