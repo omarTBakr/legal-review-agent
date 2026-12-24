@@ -119,24 +119,37 @@ and forgives length; prompt 8 quotes 59 words on average against 50, which helps
 | Prompt 2 | 66.6% | 65.9% | 74.5% |
 | Prompt 8 | 70.5% | 70.3% | 72.7% |
 
-**Are the findings right?** The judge read the 4,085 findings that match a marked passage and passed 89.2%. Its lowest
-marks went to the quotes, usually too long (0.74), and to explanations that only repeat the clause (0.75).
+**Are the findings right?** The judge read every finding that matches a marked passage, in both versions.
 
-**Are the other findings worth reading?** Nine in ten match no marked passage. Of a random 399 from the held-out
-contracts:
-
-| Severity given | The quote supports it | A client would want it |
+| 460 held-out contracts | Prompt 2 | Prompt 8 |
 |---|---|---|
-| high | 88% | 84% |
-| medium | 83% | 69% |
-| low | 89% | 34% |
-| all | 86% ± 3 | 62% ± 5 |
+| Findings read | 3,720 | 4,182 |
+| **Passed** | **89.3%** | **83.7%** |
+| Correct | 0.96 | 0.93 |
+| Complete | 0.92 | 0.88 |
+| Quote is the right length | 0.74 | 0.62 |
+| Explanation says more than the clause | 0.74 | 0.75 |
 
-The judge called 27% of them too severe and none too mild. It accepted none of the 50 fakes mixed in.
+**The pass rate went down.** Prompt 8 finds more passages, but its quotes are longer: they take whole sentences, often
+with extra text around the words that matter, and the judge marks that down. On all 510 contracts it passes 83.8% of
+4,563 findings, against 89.2% of 4,085. One finding couldn't be graded because the call failed.
+
+**Are the other findings worth reading?** Nine in ten match no marked passage. A random 400 of them from the held-out
+contracts, for each version (399 for prompt 2):
+
+| Severity given | The quote supports it: prompt 2 | Prompt 8 | A client would want it: prompt 2 | Prompt 8 |
+|---|---|---|---|---|
+| high | 88% | 88% | 84% | 84% |
+| medium | 83% | 92% | 69% | 75% |
+| low | 89% | 93% | 34% | 28% |
+| all | 86% ± 3 | 92% ± 3 | 62% ± 5 | 62% ± 5 |
+
+The judge called 25% of prompt 8's too severe, against 27%. It accepted none of the 50 fakes mixed in, either time. The
+72% in the tuning table came from 150 findings on the tuning contracts; the larger held-out sample gives 62%.
 
 **What this doesn't show**
 
-- That a lawyer agrees. The two checks below were made by a model, `qwen4-35b`, which is smaller than the reviewer.
-- How they are ranked. The critical and high ones alone, 13 per contract, cover 24% of the passages. Many passages CUAD
-  marks are ordinary terms, so that isn't an error in itself, but a reader who stops there sees no more of them than before.
+- That a lawyer agrees. The two checks above were made by a model, `qwen4-35b`, which is smaller than the reviewer.
+- How they are ranked. Prompt 8's critical and high ones alone, 16 per contract, cover 22% of the passages. Many passages
+  CUAD marks are ordinary terms, so that isn't an error in itself, but a reader who stops there misses most of them.
   The UI therefore lists a long review under ten topics with a count of each severity, and hides nothing.

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <i>Built during my internship at D-HUB.</i>
+  <i>My final project from a project-based internship at D-HUB.</i>
 </p>
 
 Upload contracts and get the legal risks in each one, worst first, with the passage each risk rests on. Plain code
@@ -128,6 +128,8 @@ Every setting, and the Docker setup: [docs/setup.md](docs/setup.md).
 - It finds risks for a lawyer to judge. It isn't legal advice.
 - A checked quote proves the passage exists, not that the risk is right.
 - It rates some risks more severe than they are, and three in ten passages marked by lawyers have no closely matching quote.
+- Its quotes tend to be longer than needed. A judge model passed 84% of the findings that match a marked passage; an
+  earlier version, which found fewer, passed 89%.
 - Accounts are off until you set `ACCOUNTS_ENABLED=true`. A project has one owner; it cannot be shared with a colleague yet.
 
 ## License
