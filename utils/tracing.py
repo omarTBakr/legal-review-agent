@@ -28,7 +28,22 @@ _usage: ContextVar[dict | None] = ContextVar("llm_usage", default=None)
 
 
 def enabled() -> bool:
-    return get_setting().langfuse_enabled
+    """Switched on, and able to work: without keys every call would only log an error."""
+    settings = get_setting()
+    if not settings.langfuse_enabled:
+        return False
+    if settings.langfuse_public_key and settings.langfuse_secret_key:
+        return True
+
+    _warn_without_keys()
+
+    return False
+
+
+@lru_cache
+def _warn_without_keys() -> None:
+    """Once per process."""
+    logger.warning("LANGFUSE_ENABLED is true but the project's keys are empty: nothing is traced")
 
 
 @lru_cache
@@ -55,7 +70,7 @@ def trace_id(task_id: str) -> str:
 
 
 @contextmanager
-def step(name: str, task_id: str, *, own_trace: bool = False, **metadata) -> Iterator[None]:
+def step(name: str, task_id: str, *, own_trace: bool = False, trace_name: str = "", **metadata) -> Iterator[None]:
     """
     One step of a review; the model calls inside it are shown under it.
 
@@ -72,7 +87,7 @@ def step(name: str, task_id: str, *, own_trace: bool = False, **metadata) -> Ite
     details = {key: str(value) for key, value in metadata.items()}
 
     with client().start_as_current_observation(name=name, trace_context=context, metadata=details):
-        with propagate_attributes(session_id=task_id, trace_name="chat" if own_trace else "legal review"):
+        with propagate_attributes(session_id=task_id, trace_name=trace_name or ("chat" if own_trace else "legal review")):
             yield
 
 

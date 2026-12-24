@@ -6,9 +6,8 @@ the same LegalAdvice.from_model, the same verify_risks and the same
 carry_verification, in the same order, without a worker. The scores therefore
 measure the review, and a change to prompts/legal_advice.py moves them.
 
-Two things the workflow does are deliberately not reproduced here: retries, so
-that a malformed reply shows up as a failure rather than being quietly papered
-over, and the human follow-up, which has no human in a batch run.
+A step is tried three times, as Temporal tries it, and the failed tries are
+counted in the result. The human follow-up is left out: a batch run has no human.
 
 CUAD ships plain text, not PDFs, so `paginate` stands in for the parser when the
 corpus is CUAD. That is the one stage of the pipeline the CUAD numbers do not
@@ -20,6 +19,8 @@ import json
 from dataclasses import dataclass, field
 
 from enums.PromptName import PromptName
+from evaluation.common.retry import as_the_product_retries
+from exceptions.llm import LLMResponseError
 from interfaces.llm.interface import LLMInterface
 from parsers.pymupdf_parser import parse_pdf_pages
 from prompts import get_prompt
@@ -49,11 +50,14 @@ class ReviewResult:
     batch_markdown: list[str] = field(default_factory=list)
     raw_replies: list[dict] = field(default_factory=list)
     error: str = ""
+    # replies that could not be used and were asked for again
+    retries: int = 0
 
     def to_dict(self) -> dict:
         return {
             "document": self.document,
             "error": self.error,
+            "retries": self.retries,
             "summary": self.advice.summary,
             "needs_human": self.advice.needs_human,
             "question": self.advice.question,
@@ -92,6 +96,14 @@ def paginate(text: str, page_characters: int) -> list[str]:
     return pages or [text]
 
 
+def _advice(raw: dict) -> LegalAdvice:
+    """A reply as advice; an unusable one is the model's error, as the activities treat it."""
+    try:
+        return LegalAdvice.from_model(raw)
+    except ValueError as exc:
+        raise LLMResponseError(f"unusable advice: {exc}") from exc
+
+
 async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_count: int) -> tuple[LegalAdvice, dict]:
     """One batch, as activities/analyze_batch.py does it."""
     raw = await llm.complete_json(
@@ -102,7 +114,7 @@ async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_cou
         batch_count=batch_count,
         markdown=batch.markdown,
     )
-    advice = LegalAdvice.from_model(raw)
+    advice = _advice(raw)
     advice.key_risks = verify_risks(advice.key_risks, batch.markdown)
 
     return advice, raw
@@ -128,7 +140,7 @@ async def _merge(llm: LLMInterface, document: str, parts: list[LegalAdvice]) -> 
     )
 
     raw = await llm.complete_json(get_prompt(PromptName.MERGE_ADVICE), pdf_key=document, parts=rendered)
-    advice = LegalAdvice.from_model(raw)
+    advice = _advice(raw)
     advice.key_risks = carry_verification(advice.key_risks, [risk for part in parts for risk in part.key_risks])
 
     return advice, raw
@@ -147,7 +159,14 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
     batches = split_pages_into_batches(pages, pages_per_batch)
 
     try:
-        outcomes = await asyncio.gather(*(_analyze(llm, document, batch, len(batches)) for batch in batches))
+        tried = await asyncio.gather(
+            *(
+                as_the_product_retries(
+                    lambda batch=batch: _analyze(llm, document, batch, len(batches)), f"{document} {batch.label}"
+                )
+                for batch in batches
+            )
+        )
     except Exception as exc:
         logger.warning("%s: review failed during analysis (%s)", document, exc)
         return ReviewResult(
@@ -158,11 +177,14 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
             error=f"{type(exc).__name__}: {exc}",
         )
 
+    outcomes = [outcome for outcome, _ in tried]
+    retries = sum(failed for _, failed in tried)
     parts = [advice for advice, _ in outcomes]
     replies = [raw for _, raw in outcomes]
 
     try:
-        advice, merge_reply = await _merge(llm, document, parts)
+        (advice, merge_reply), failed = await as_the_product_retries(lambda: _merge(llm, document, parts), f"{document} merge")
+        retries += failed
     except Exception as exc:
         logger.warning("%s: review failed during merge (%s)", document, exc)
         return ReviewResult(
@@ -183,6 +205,7 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
         pages=pages,
         batch_markdown=[batch.markdown for batch in batches],
         raw_replies=replies,
+        retries=retries,
     )
 
 
@@ -235,4 +258,5 @@ def result_from_dict(record: dict) -> ReviewResult:
         advice=advice,
         raw_replies=record.get("raw_replies") or [],
         error=record.get("error", ""),
+        retries=int(record.get("retries") or 0),
     )

@@ -21,7 +21,7 @@ import asyncio
 import random
 from collections.abc import Awaitable, Callable
 
-from exceptions.llm import LLMRateLimitError, LLMTimeoutError
+from exceptions.llm import LLMError, LLMRateLimitError, LLMTimeoutError
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -42,6 +42,27 @@ def backoff_delay(attempt: int, base: float = DEFAULT_BASE_SECONDS) -> float:
 
     # up to a quarter more, so concurrent callers do not retry in lockstep
     return delay + random.uniform(0, delay / 4)
+
+
+async def as_the_product_retries[T](
+    call: Callable[[], Awaitable[T]], what: str, attempts: int = 3, sleep=asyncio.sleep
+) -> tuple[T, int]:
+    """
+    Runs one step of the review the way Temporal does: three tries, whatever the model did wrong.
+
+    Returns the result and how many tries failed first. The score should say
+    what a user gets, and the count keeps a model that needs asking twice from
+    looking as good as one that does not.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            return await with_backoff(call, what=what, sleep=sleep), attempt - 1
+        except LLMError as exc:
+            if attempt == attempts:
+                raise
+            logger.warning("%s: unusable reply (%s); asking again", what, str(exc)[:200])
+
+    raise AssertionError("unreachable")
 
 
 async def with_backoff[T](

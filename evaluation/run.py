@@ -22,50 +22,43 @@ layer caught. It is printed last and it is the one to quote.
 
 import argparse
 import asyncio
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
 
 from enums.LLMProvider import LLMProvider
+from enums.PromptName import PromptName
 from enums.RiskSeverity import RiskSeverity
 from evaluation.common.meter import TokenMeter
 from evaluation.common.models import reviewer_model, reviewer_setting
-from evaluation.common.pipeline import result_from_dict, review_text
+from evaluation.common.pipeline import ReviewResult, result_from_dict, review_text
+from evaluation.common.progress import read_jsonl, run_saved, write_jsonl
 from evaluation.config import DATA_DIR, RESULTS_DIR, get_eval_settings
 from evaluation.cuad.download import ATTRIBUTION, ensure_dataset
-from evaluation.cuad.loader import Contract, load_contracts, load_risk_categories
-from evaluation.cuad.sampling import stratified_sample
-from evaluation.layer1_metrics.extraction import ExtractionAttempt, extract_contract, score_extraction
+from evaluation.cuad.loader import Contract, RiskCategories, load_contracts, load_risk_categories
+from evaluation.cuad.sampling import stratified_sample, tuning_titles
+from evaluation.layer1_metrics.extraction import ExtractionAttempt, extract_clause, score_extraction
 from evaluation.layer1_metrics.risk_recall import RiskRecord, score_risk_recall
 from evaluation.layer2_judge.escalation import Escalation, build_queue, read_queue, write_queue
-from evaluation.layer2_judge.judge import JudgeVerdict, judge_all, summarize
+from evaluation.layer2_judge.judge import JudgeVerdict, judge_finding, summarize
 from evaluation.layer3_expert.adjudicator import (
     ADJUDICATIONS_FILE,
     Adjudication,
-    adjudicate_all,
+    adjudicate,
     human_queue,
     load_adjudications,
-    write_adjudications,
 )
 from evaluation.layer3_expert.adjudicator import summarize as summarize_adjudications
 from evaluation.layer3_expert.agreement import load_reviews
 from evaluation.layer3_expert.agreement import report as agreement_report
+from prompts import get_prompt
 from schemas.key_risk import KeyRisk
+from utils import tracing
 from utils.config import get_setting
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
-
-
-def _write_jsonl(path: Path, records: list[dict]) -> None:
-    path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
-
-
-def _read_jsonl(path: Path) -> list[dict]:
-    if not path.is_file():
-        return []
-
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def latest_run(results_dir: Path = RESULTS_DIR) -> Path | None:
@@ -75,45 +68,145 @@ def latest_run(results_dir: Path = RESULTS_DIR) -> Path | None:
     return candidates[-1] if candidates else None
 
 
-async def run_reviews(contracts: list[Contract], meter: TokenMeter, concurrency: int) -> list:
-    """Reviews every sampled contract through the real pipeline, capped concurrency."""
+async def run_reviews(contracts: list[Contract], meter: TokenMeter, concurrency: int, results_dir: Path) -> list[ReviewResult]:
+    """Reviews every contract through the real pipeline, saving each as it finishes."""
     settings = get_setting()
     eval_settings = get_eval_settings()
     llm = meter.llm(settings)
-    semaphore = asyncio.Semaphore(concurrency)
+    finished = 0
 
-    async def guarded(contract: Contract):
-        async with semaphore:
-            logger.info("reviewing %s (%d chars)", contract.title, len(contract.text))
-            return await review_text(
-                llm,
-                contract.title,
-                contract.text,
-                settings.legal_pages_per_batch,
-                eval_settings.page_characters,
+    async def review(contract: Contract) -> ReviewResult:
+        nonlocal finished
+        with tracing.step("review", results_dir.name, own_trace=True, trace_name="evaluation: review", document=contract.title):
+            result = await review_text(
+                llm, contract.title, contract.text, settings.legal_pages_per_batch, eval_settings.page_characters
             )
+        finished += 1
+        if finished % 10 == 0:
+            print(f"reviewed {finished}; {meter.summary_line()}", flush=True)
+
+        return result
 
     try:
-        return list(await asyncio.gather(*(guarded(contract) for contract in contracts)))
+        return await run_saved(
+            contracts,
+            lambda contract: contract.title,
+            review,
+            results_dir / "reviews.jsonl",
+            result_from_dict,
+            lambda result: result.document,
+            concurrency,
+        )
     finally:
         await llm.aclose()
 
 
 async def run_extraction(
-    contracts: list[Contract], categories: set[str] | None, meter: TokenMeter, concurrency: int
+    contracts: list[Contract], categories: set[str] | None, meter: TokenMeter, concurrency: int, results_dir: Path
 ) -> list[ExtractionAttempt]:
     """Layer 1a: one call per (contract, category)."""
-    settings = get_setting()
-    eval_settings = get_eval_settings()
-    llm = meter.llm(settings, model=eval_settings.extraction_model)
-    semaphore = asyncio.Semaphore(concurrency)
+    llm = meter.llm(get_setting(), model=get_eval_settings().extraction_model)
+    questions = [
+        (contract, clause)
+        for contract in contracts
+        for clause in contract.clauses
+        if not categories or clause.category in categories
+    ]
 
     try:
-        batches = await asyncio.gather(*(extract_contract(llm, contract, categories, semaphore) for contract in contracts))
+        return await run_saved(
+            questions,
+            lambda question: (question[0].title, question[1].category),
+            lambda question: extract_clause(llm, *question),
+            results_dir / "extraction.jsonl",
+            ExtractionAttempt.from_dict,
+            lambda attempt: (attempt.document, attempt.category),
+            concurrency,
+        )
     finally:
         await llm.aclose()
 
-    return [attempt for batch in batches for attempt in batch]
+
+async def run_judge(findings: list[tuple], meter: TokenMeter, concurrency: int, results_dir: Path) -> list[JudgeVerdict]:
+    """Layer 2, saved verdict by verdict."""
+    eval_settings = get_eval_settings()
+    llm = meter.llm(
+        get_setting(),
+        model=eval_settings.judge_model,
+        temperature=eval_settings.judge_temperature,
+        max_tokens=eval_settings.judge_max_tokens,
+        provider=eval_settings.judge_provider,
+    )
+
+    async def judge(finding: tuple) -> JudgeVerdict:
+        with tracing.step("judge", results_dir.name, own_trace=True, trace_name="evaluation: judge", document=finding[0]):
+            return await judge_finding(llm, *finding)
+
+    try:
+        return await run_saved(
+            findings,
+            lambda finding: (*finding[:3], finding[3].description, finding[3].quote),
+            judge,
+            results_dir / "judge.jsonl",
+            JudgeVerdict.from_dict,
+            lambda verdict: (verdict.document, verdict.category, verdict.ground_truth, verdict.description, verdict.quote),
+            concurrency,
+        )
+    finally:
+        await llm.aclose()
+
+
+async def run_expert(queue: list[dict], meter: TokenMeter, concurrency: int, results_dir: Path, limit: int) -> list[Adjudication]:
+    """Layer 3, worst judge score first when `limit` cuts it short."""
+    eval_settings = get_eval_settings()
+    llm = meter.llm(
+        get_setting(),
+        model=eval_settings.adjudicator_model,
+        temperature=eval_settings.adjudicator_temperature,
+        max_tokens=eval_settings.adjudicator_max_tokens,
+        provider=eval_settings.adjudicator_provider,
+    )
+
+    async def settle(item: dict) -> Adjudication:
+        with tracing.step("expert", results_dir.name, own_trace=True, trace_name="evaluation: expert", document=item["document"]):
+            return await adjudicate(llm, item)
+
+    try:
+        return await run_saved(
+            queue[:limit] if limit else queue,
+            lambda item: (item["document"], item["category"], item["ground_truth"], item["quote"]),
+            settle,
+            results_dir / ADJUDICATIONS_FILE,
+            Adjudication.from_dict,
+            lambda settled: (settled.document, settled.category, settled.ground_truth, settled.quote),
+            concurrency,
+        )
+    finally:
+        await llm.aclose()
+
+
+def split_scores(contracts: list[Contract], reviews: list[ReviewResult], categories: RiskCategories) -> dict:
+    """
+    Recall on the contracts prompts were tuned on, and on those they were not.
+
+    The second is the number to quote: a prompt adjusted until it does well on
+    fifty contracts has been told something about those fifty.
+    """
+    tuning = tuning_titles(load_contracts(ensure_dataset(DATA_DIR)), categories)
+    scores = {}
+
+    for name, wanted in (("tuning", True), ("held_out", False)):
+        pairs = [pair for pair in zip(contracts, reviews, strict=True) if (pair[0].title in tuning) == wanted]
+        if pairs:
+            score, _ = score_risk_recall(pairs, categories)
+            scores[name] = {
+                "contracts": len(pairs),
+                "gold_spans": score.gold_spans,
+                "covered_spans": score.covered_spans,
+                "recall": round(score.covered_spans / score.gold_spans, 4) if score.gold_spans else 0.0,
+            }
+
+    return scores
 
 
 def findings_to_judge(records: list[RiskRecord]) -> list[tuple[str, str, str, KeyRisk]]:
@@ -235,6 +328,31 @@ def check_distinct_models(settings, eval_settings, arguments) -> None:
                     "model: a model grading or overturning its own output agrees with itself, and the agreement "
                     "is not evidence. Change one, or skip that layer."
                 )
+
+
+def check_same_run(results_dir: Path, settings) -> None:
+    """
+    Refuses to continue a run with another model or another prompt.
+
+    Half a run by one model and half by another gives one score that belongs to
+    neither, and nothing in the files would show it.
+    """
+    prompts = "".join(get_prompt(name).system for name in (PromptName.LEGAL_ADVICE, PromptName.MERGE_ADVICE))
+    now = {
+        "reviewer": [settings.llm_provider, reviewer_model(settings)],
+        "temperature": settings.llm_temperature,
+        "pages_per_batch": settings.legal_pages_per_batch,
+        "prompts": hashlib.sha256(prompts.encode()).hexdigest()[:16],
+    }
+    path = results_dir / "run.json"
+
+    if path.is_file():
+        before = json.loads(path.read_text(encoding="utf-8"))
+        if before != now:
+            raise SystemExit(f"cannot resume {results_dir}: it was started with {before}, and this would continue with {now}")
+        return
+
+    path.write_text(json.dumps(now, indent=2), encoding="utf-8")
 
 
 def grading_caveat(settings, eval_settings, arguments) -> str:
@@ -407,6 +525,11 @@ async def main_async(arguments) -> dict:
     contracts = load_contracts(dataset)
 
     limit = len(contracts) if arguments.all else (arguments.limit or eval_settings.sample_size)
+    concurrency = arguments.concurrency or eval_settings.request_concurrency
+    if arguments.split != "all":
+        tuning = tuning_titles(contracts, categories)
+        contracts = [contract for contract in contracts if (contract.title in tuning) == (arguments.split == "tuning")]
+        limit = arguments.limit or len(contracts)
     sample = stratified_sample(contracts, limit, arguments.seed or eval_settings.sample_seed, categories)
 
     extraction_categories = None if arguments.all_categories else set(categories.risky)
@@ -416,48 +539,36 @@ async def main_async(arguments) -> dict:
         if results_dir is None:
             raise SystemExit("nothing to re-score: no run found under evaluation/results/")
 
-        recorded = {record["document"]: result_from_dict(record) for record in _read_jsonl(results_dir / "reviews.jsonl")}
+        recorded = {record["document"]: result_from_dict(record) for record in read_jsonl(results_dir / "reviews.jsonl")}
         sample = [contract for contract in contracts if contract.title in recorded]
         reviews = [recorded[contract.title] for contract in sample]
-        attempts = [ExtractionAttempt.from_dict(record) for record in _read_jsonl(results_dir / "extraction.jsonl")]
-        verdicts = [JudgeVerdict.from_dict(record) for record in _read_jsonl(results_dir / "judge.jsonl")]
+        attempts = [ExtractionAttempt.from_dict(record) for record in read_jsonl(results_dir / "extraction.jsonl")]
+        verdicts = [JudgeVerdict.from_dict(record) for record in read_jsonl(results_dir / "judge.jsonl")]
     else:
         check_distinct_models(settings, eval_settings, arguments)
 
-        results_dir = RESULTS_DIR / f"cuad-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+        results_dir = arguments.resume or RESULTS_DIR / f"cuad-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
         results_dir.mkdir(parents=True, exist_ok=True)
+        check_same_run(results_dir, settings)
         await meter.load_prices()
 
         logger.info("reviewing %d contract(s)", len(sample))
-        reviews = await run_reviews(sample, meter, eval_settings.request_concurrency)
-        _write_jsonl(results_dir / "reviews.jsonl", [review.to_dict() for review in reviews])
+        reviews = await run_reviews(sample, meter, concurrency, results_dir)
 
         attempts = []
         if not arguments.no_extraction:
             logger.info("running the CUAD extraction task")
-            attempts = await run_extraction(sample, extraction_categories, meter, eval_settings.request_concurrency)
-            _write_jsonl(results_dir / "extraction.jsonl", [attempt.to_dict() for attempt in attempts])
+            attempts = await run_extraction(sample, extraction_categories, meter, concurrency, results_dir)
 
         verdicts = []
 
     risk_score, records = score_risk_recall(list(zip(sample, reviews, strict=True)), categories)
-    _write_jsonl(results_dir / "risks.jsonl", [record.to_dict() for record in records])
+    write_jsonl(results_dir / "risks.jsonl", [record.to_dict() for record in records])
 
     if not arguments.dry_run and not arguments.no_judge:
         findings = findings_to_judge(records)
         logger.info("judging %d finding(s) with %s", len(findings), eval_settings.judge_model)
-        judge_llm = meter.llm(
-            settings,
-            model=eval_settings.judge_model,
-            temperature=eval_settings.judge_temperature,
-            max_tokens=eval_settings.judge_max_tokens,
-            provider=eval_settings.judge_provider,
-        )
-        try:
-            verdicts = await judge_all(judge_llm, findings, eval_settings.request_concurrency)
-        finally:
-            await judge_llm.aclose()
-        _write_jsonl(results_dir / "judge.jsonl", [verdict.to_dict() for verdict in verdicts])
+        verdicts = await run_judge(findings, meter, concurrency, results_dir)
 
     queue = build_queue(verdicts, categories.high_stakes, eval_settings.escalate_below, eval_settings.escalate_above)
     queue_path = results_dir / "escalations.jsonl"
@@ -473,26 +584,12 @@ async def main_async(arguments) -> dict:
         adjudications = load_adjudications(results_dir)
     elif queue and not arguments.no_adjudicator:
         logger.info("adjudicating %d escalation(s) with %s", len(queue), eval_settings.adjudicator_model)
-        expert_llm = meter.llm(
-            settings,
-            model=eval_settings.adjudicator_model,
-            temperature=eval_settings.adjudicator_temperature,
-            max_tokens=eval_settings.adjudicator_max_tokens,
-            provider=eval_settings.adjudicator_provider,
+        adjudications = await run_expert(
+            read_queue(queue_path), meter, concurrency, results_dir, arguments.adjudicate_limit or eval_settings.adjudicate_limit
         )
-        try:
-            adjudications = await adjudicate_all(
-                expert_llm,
-                read_queue(queue_path),
-                eval_settings.request_concurrency,
-                arguments.adjudicate_limit or eval_settings.adjudicate_limit,
-            )
-        finally:
-            await expert_llm.aclose()
-        write_adjudications(adjudications, results_dir / ADJUDICATIONS_FILE)
 
     for_humans = human_queue(read_queue(queue_path), adjudications)
-    _write_jsonl(results_dir / "human_queue.jsonl", for_humans)
+    write_jsonl(results_dir / "human_queue.jsonl", for_humans)
 
     extraction_score = score_extraction(attempts) if attempts else None
 
@@ -513,6 +610,8 @@ async def main_async(arguments) -> dict:
         "dataset": ATTRIBUTION,
         "layer1a_extraction": extraction_score.to_dict() if extraction_score else None,
         "layer1b_risk_recall": risk_score.to_dict(),
+        "by_split": split_scores(sample, reviews, categories),
+        "unusable_replies_retried": sum(review.retries for review in reviews),
         "layer2_judge": summarize(verdicts) if verdicts else None,
         "escalations": len(queue),
         "layer3_adjudication": summarize_adjudications(adjudications) if adjudications else None,
@@ -524,6 +623,7 @@ async def main_async(arguments) -> dict:
     }
 
     (results_dir / "scorecard.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    tracing.flush()
 
     return report
 
@@ -532,6 +632,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run the CUAD evaluation end to end.")
     parser.add_argument("--limit", type=int, help="how many contracts to sample (default EVAL_SAMPLE_SIZE, 25)")
     parser.add_argument("--all", action="store_true", help="every contract in CUAD; expensive, read the estimate first")
+    parser.add_argument(
+        "--split",
+        choices=("all", "tuning", "held-out"),
+        default="all",
+        help="the 50 contracts settings may be tuned on, or the 460 they may not",
+    )
+    parser.add_argument("--resume", type=Path, help="continue a run that was stopped: its results directory")
+    parser.add_argument("--concurrency", type=int, default=0, help="contracts in flight (default EVAL_REQUEST_CONCURRENCY)")
     parser.add_argument("--seed", type=int, help="override the sampling seed")
     parser.add_argument("--dry-run", action="store_true", help="re-score a recorded run; makes no model calls")
     parser.add_argument("--replay", type=Path, help="which results directory --dry-run reads (default: the newest)")

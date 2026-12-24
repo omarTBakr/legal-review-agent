@@ -25,6 +25,8 @@ def spans(settings, monkeypatch):
     from langfuse import Langfuse
 
     monkeypatch.setenv("LANGFUSE_ENABLED", "true")
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
     monkeypatch.setattr(utils.config, "_settings_instance", None)
     exporter = InMemorySpanExporter()
     # a key of its own: the SDK keeps one client per public key
@@ -116,3 +118,13 @@ async def test_a_failed_call_is_recorded_and_still_fails(spans):
 
     recorded = _recorded(spans()[CALL])
     assert "ERROR" in recorded and "Northwind" not in recorded
+
+
+def test_switched_on_without_keys_it_stays_off(monkeypatch):
+    """Rather than logging a refused request for every model call."""
+    monkeypatch.setenv("LANGFUSE_ENABLED", "true")
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "")
+    monkeypatch.setattr(utils.config, "_settings_instance", None)
+
+    assert tracing.enabled() is False
