@@ -79,8 +79,8 @@ weights, different quantisation, different machine — while the same id on one
 provider is the clash it exists to catch.
 
 Nothing here is imported by the service. The suite calls the product's own
-parser, batching, prompts, `LegalAdvice.from_model` and `utils/evidence.py`, so a
-change to `prompts/legal_advice.py` moves the numbers. It is not a second copy of
+parser, batching, prompts, `LegalAdvice.from_model` and `business/review/evidence.py`, so a
+new version of the review prompt moves the numbers. It is not a second copy of
 the pipeline that quietly stopped matching.
 
 ## Quick start
@@ -160,7 +160,7 @@ all 41; the overall F1 is only comparable between runs that used the same set.
 
 ### 1b — risk recall, the product metric
 
-The *real* review runs — parse, batch, `prompts/legal_advice.py`, merge,
+The *real* review runs — parse, batch, `business/prompts/legal_advice_v2.py`, merge,
 `verify_risks` — and then: of the CUAD spans in the risky categories, how many did
 some risk's quote cover at Jaccard ≥ 0.5?
 
@@ -222,6 +222,74 @@ dimensions, 0 or 1 each: CORRECTNESS, COMPLETENESS, PRECISION, EXPLANATION.
 All the reasons are recorded, not just the first, so whoever triages the queue can
 see that a borderline liability clause is not the same item as a borderline audit
 right.
+
+### The findings CUAD never annotated
+
+About nine findings in ten match no annotated passage, so neither recall nor the
+judge above says anything about them. `usefulness.py` draws a random sample of
+them from the held-out contracts and asks the judge model whether the quoted
+words support the finding, and whether a client would want it. Fifty controls,
+findings paired with another contract's passage, show whether the judge is
+really reading: it should call every one unsupported.
+
+```bash
+uv run python -m evaluation.layer2_judge.usefulness evaluation/results/cuad-<run>
+```
+
+It writes `usefulness.jsonl`, one verdict per line, and `usefulness.json`, the
+rates with their 95% margin.
+
+## The search
+
+`retrieval/run.py` measures the search behind the chat on its own, with no language model. For every category marked in
+a contract it searches for CUAD's question, and counts a marked passage as found when at least half of it is in the text
+returned. Every method gets the same number of characters.
+
+```bash
+uv run python -m evaluation.retrieval.run --split held-out            # add --rerank for the cross-encoder
+```
+
+On the 460 held-out contracts, 12,633 passages. Settings were chosen on the 50 tuning contracts:
+
+| Found within | 3,000 | 6,000 | 12,000 characters |
+|---|---|---|---|
+| Words, by page: the first version | 27.2% | 41.8% | 62.3% |
+| Words (BM25) | 38.7% | 52.2% | 64.6% |
+| Meaning | 48.8% | 64.3% | 77.5% |
+| Meaning and words: the default | 48.9% | 64.3% | 77.5% |
+| Meaning and reranker | 51.0% | 69.8% | 83.5% |
+
+- **Words add nothing here.** CUAD's questions are descriptions. They are kept for the questions people type with a
+  defined term in them, and a section number or a quoted phrase is looked up exactly. This test covers neither.
+- **The average hides that the reranker loses where it matters.** It gains on document names (+35 points), parties (+27)
+  and dates (+17), and on non-compete (+12) and non-disparagement (+13). It loses on exclusivity and volume limits
+  (-9 each), and on licence grants, revenue sharing, minimum commitments and IP ownership (-5 or -6 each). Over the 29 risky
+  categories together it is 82.5% against 83.5% without it. So it is off by default.
+
+## The chat
+
+`chat/run.py` asks 40 questions, each about a different held-out contract, in projects of four: 30 whose answer CUAD's
+lawyers marked, and 10 about a clause the contract does not have. Code checks whether the marked passage reached the
+model and whether the answer cites its page. The judge model decides whether the answer is right, and whether it says
+anything that is not in the text it looked up.
+
+| 40 held-out questions, answered by the 120B | Search as shipped | With the reranker |
+|---|---|---|
+| Right answer | 36 of 40 | 37 of 40 |
+| Everything it says is in the text it read | 39 of 40 | 40 of 40 |
+| The marked passage reached the model | 28 of 30 | 29 of 30 |
+| The answer cites the passage's page | 27 of 30 | 28 of 30 |
+
+One question more or less is chance at this size, so the reranker stays off. The judge is a smaller model than the one
+that answers.
+
+```bash
+uv run python -m evaluation.chat.run                          # search as configured
+RERANKER_ENABLED=true uv run python -m evaluation.chat.run    # the same questions, with the reranker
+```
+
+The agent, its tools and the search are the product's own. The chat is given no review, so it has to find everything in
+the contracts.
 
 ## Layer 3 — the expert, then the human
 
@@ -458,10 +526,7 @@ Read these before quoting any number.
     "liability is unlimited" about the wrong clause scores a hit on recall.
     `anchor_hit` is the check against that, and it is reported separately rather
     than folded in.
-14. **The batches are enormous and the suite does not isolate that.** At
-    `LEGAL_PAGES_PER_BATCH=30` and 2,500-character pages, one batch is ~75,000
-    characters — the 338,000-character contract in the default sample becomes 5
-    batches, each asking the model to find every risk in 30 pages inside one
-    16,000-token reply. Recall almost certainly falls with contract length, and
-    the strata make that visible in `reviews.jsonl` but no reported metric breaks
-    recall down by batch count. It should.
+14. **Contract length still matters.** Parts used to be 30 pages, about 75,000
+    characters, and recall fell sharply on long contracts. They are 5 pages now,
+    chosen on the 50 tuning contracts ([docs/prompts.md](../docs/prompts.md)).
+    No reported metric breaks recall down by length yet. It should.

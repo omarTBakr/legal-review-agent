@@ -6,14 +6,17 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.14",
     "boto3>=1.43.91",
     "fastapi>=0.141.1",
     "httpx>=0.28.1",
     "json-repair>=0.63.4",
     "langfuse>=5.0,<6",
+    "psycopg[binary]>=3.2",
     "pydantic-settings>=2.0",
     "pymupdf4llm>=1.28.2",
     "python-multipart>=0.0.32",
+    "sqlalchemy>=2.0",
     "temporalio>=1.32.0",
     "uvicorn[standard]>=0.52.4",
 ]
@@ -21,6 +24,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "black>=26.5.1",
+    "numpy>=2",
     "pre-commit>=4.6.2",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
@@ -40,7 +44,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["parsers", "routes", "utils"]
+known-first-party = ["business", "data", "evaluation", "presentation", "shared"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's dependency-injection idiom puts these calls in argument defaults

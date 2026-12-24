@@ -1,0 +1,229 @@
+@startuml
+!include ../_style.iuml
+title business — what the product does
+
+package "use_cases" {
+  class legal_reviews <<module>> {
+    submit_review() : SubmittedReview
+    review_state() : ReviewState
+    answer_reviewer()
+    cancel_review() : TaskStatus
+    annotated_pdf()
+  }
+  class pdf_processing <<module>> {
+    submit_pdf() : SubmittedPdf
+    pdf_status()
+    cancel_pdf() : TaskStatus
+  }
+  class "projects" as projects <<module>> {
+    create_project() : Project
+    all_projects()
+    open_project() : Project
+    open_review() : ProjectReview
+    project_with_reviews()
+    project_register()
+    compare_reviews() : RoundComparison
+    stored_review() : StoredReview
+  }
+  class "chat" as chat <<module>> {
+    chat_thread() : ChatThread
+    prepare_question() : Asked
+    answer_question()
+    store_turn() : ChatTurn
+    recording()
+  }
+  class "voice" as voice <<module>> {
+    transcribe_question()
+    speak_answer()
+    word_timings()
+  }
+  class accounts <<module>> {
+    sign_in(), signed_in(), sign_out()
+    create_account(), change_password()
+    check_access()
+    remember_project(), remember_task()
+  }
+  class idempotency <<module>> {
+    claim_submission()
+    released_on_failure()
+    fingerprint_uploads()
+  }
+  class tasks <<module>> {
+    finding_task()
+    status_of()
+    cancel_task()
+  }
+}
+
+package "workflows, activities, workers" {
+  class LegalReviewWorkflow {
+    run(LegalReviewInput) : LegalReviewResult
+    human_response(pdf_key, answer) <<signal>>
+    pending_questions() <<query>>
+    progress() <<query>>
+    finished_documents() <<query>>
+  }
+  class ProcessPdfWorkflow {
+    run(ProcessPdfInput) : ProcessPdfResult
+  }
+  class activities <<module>> {
+    download_pdf, split_pages, index_document
+    analyze_batch, merge_advice, human_followup
+    upload_advice, send_report, cleanup_scratch
+    upload_pdf, parse_pdf, upload_md, download_md
+  }
+}
+
+package "documents" {
+  class store_upload <<module>> {
+    store_upload() : StoredUpload
+    store_uploads()
+  }
+  class pymupdf_parser <<module>> {
+    parse_pdf()
+    parse_pdf_pages()
+  }
+  class batching <<module>> {
+    split_pages_into_batches()
+    iter_batch_pages()
+  }
+}
+
+package "review" {
+  class sentences <<module>> {
+    number_sentences() : Numbered
+    ask_for_risks()
+  }
+  class Numbered {
+    text, source, sentences
+    passage(first, last, about)
+  }
+  class evidence <<module>> {
+    verify_risks()
+    carry_verification()
+  }
+  class citations <<package>> {
+    cite_well()
+    problem_of()
+    reflect()
+    look_up()
+  }
+  class reading <<module>> {
+    look_again() : SecondLook
+    with_second_look()
+    with_missing_facts()
+  }
+  class merge_risks <<module>> {
+    merged_advice()
+  }
+  class Comparison {
+    changes : RiskChange[]
+    counts
+    net_severity_change
+  }
+  class Register {
+    entries : RegisterEntry[]
+    counts
+    unverified
+  }
+  class report <<module>> {
+    render_html()
+    render_json()
+    advice_body()
+  }
+  class annotate <<module>> {
+    annotate()
+  }
+}
+
+package "chat" as chatpkg {
+  class Answer {
+    text, pages, steps
+    citations(library)
+    unread_pages()
+  }
+  class agent <<module>> {
+    opening()
+    answer_with_tools()
+  }
+  class Toolbox {
+    run(ToolCall) : ToolResult
+  }
+  class Library {
+    documents : Document[]
+    find(name)
+    text(pdf_key)
+    advice(pdf_key)
+  }
+  class ReviewContext {
+    advice, documents, missing
+    complete
+  }
+}
+
+package "search" {
+  class "project" as sproject <<module>> {
+    ensure_indexed()
+    find_clauses()
+  }
+  class "search" as ssearch <<module>> {
+    index_document()
+    search_project()
+  }
+  class "chunking, words, exact, fusion" as sparts <<module>>
+  class pages <<module>> {
+    select_pages()
+    render_pages()
+  }
+}
+class playbook <<module>> {
+  look_up(topic) : Position[]
+}
+class prompts <<module>> {
+  get_prompt(name, version) : Prompt
+}
+
+legal_reviews ..> idempotency
+legal_reviews ..> store_upload
+legal_reviews ..> tasks
+legal_reviews ..> LegalReviewWorkflow : starts, queries, signals
+legal_reviews ..> projects
+legal_reviews ..> annotate
+pdf_processing ..> idempotency
+pdf_processing ..> store_upload
+pdf_processing ..> tasks
+pdf_processing ..> ProcessPdfWorkflow : starts
+projects ..> Comparison
+projects ..> Register
+chat ..> projects
+chat ..> agent
+chat ..> ReviewContext
+chat ..> pages : model without tools
+LegalReviewWorkflow ..> activities
+ProcessPdfWorkflow ..> activities
+activities ..> pymupdf_parser
+activities ..> batching
+activities ..> citations
+activities ..> sentences
+reading ..> sentences
+sentences ..> Numbered
+sentences ..> prompts : schema
+activities ..> reading
+reading ..> citations
+citations ..> evidence
+citations ..> prompts
+citations ..> sparts
+activities ..> merge_risks
+activities ..> report
+activities ..> prompts
+activities ..> sproject
+agent ..> Toolbox
+agent ..> Answer
+agent ..> prompts
+Toolbox o-- Library
+Toolbox ..> sproject
+Toolbox ..> playbook
+Toolbox ..> Comparison
+sproject ..> ssearch
+ssearch ..> sparts
+@enduml

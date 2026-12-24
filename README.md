@@ -8,6 +8,10 @@
   Contract risk review with a human in the loop
 </p>
 
+<p align="center">
+  <i>My final project from a project-based internship at D-HUB.</i>
+</p>
+
 Upload contracts and get the legal risks in each one, worst first, with the passage each risk rests on. Plain code
 checks every quote against the document, and when the model needs a fact only you know, the review pauses and asks.
 
@@ -28,6 +32,21 @@ waits for the model are fast-forwarded. [What it shows, step by step](docs/demo.
 - **Hands over.** A marked-up PDF, a risk register per client, JSON, or an emailed report.
 - **Survives restarts.** Every review is a Temporal workflow, so a crash continues where it stopped.
 - **Traces every model call** in Langfuse, without the contract text unless you ask for it.
+
+## Results
+
+Measured on [CUAD](https://www.atticusprojectai.org/cuad), 510 real commercial contracts in which lawyers marked the
+risky passages. These are the 460 that no prompt or setting was chosen on, reviewed by `nemotron-3.5-super-vl-120b`:
+
+| 460 held-out contracts, 6,500 passages | |
+|---|---|
+| Risky passages found: a quote closely matches what the lawyers marked | **70.3%** |
+| Risky passages with at least 60% of their text quoted | **96.1%** |
+| Quotes that are really in the contract | **99.9%** |
+| Reviews that failed | 0 |
+
+It lists about 82 risks per contract, most of them ordinary terms rated low or medium. How this was measured, every
+prompt that was tried and what the numbers don't show: [docs/prompts.md](docs/prompts.md).
 
 ## How it works
 
@@ -68,7 +87,8 @@ flowchart TD
 ```
 
 Built with **Temporal**, **FastAPI**, S3-compatible storage, and models from **OpenRouter**, **NVIDIA** or a local
-**Ollama**. Every stage with real data sizes: [docs/architecture.md](docs/architecture.md).
+**Ollama**. The code is three tiers, `presentation`, `business` and `data`, over a `shared` base, and a test keeps imports
+pointing down. Every stage with real data sizes: [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
 
@@ -81,7 +101,7 @@ uv sync
 cp .env.example .env                            # storage keys, buckets and the model
 
 temporal server start-dev                       # 1. Temporal
-uv run python -m workers.legal_advice_worker    # 2. the review worker
+uv run python -m business.workers.legal_advice_worker    # 2. the review worker
 uv run main.py                                  # 3. API and web app on http://localhost:8000
 ```
 
@@ -92,7 +112,8 @@ Every setting, and the Docker setup: [docs/setup.md](docs/setup.md).
 
 | | |
 |---|---|
-| [Architecture](docs/architecture.md) | stages, the complete workflow, folders, exceptions |
+| [Architecture](docs/architecture.md) | stages, the complete workflow, the three tiers and where to change what |
+| [Diagrams](software_engineering/README.md) | user stories, use cases, sequence and class diagrams |
 | [How it works](docs/how_it_works.md) | parsing, review, projects, the emailed report |
 | [Questions and voice](docs/voice_and_chat.md) | chat about a review, speech in and out |
 | [Setup and running](docs/setup.md) | requirements, every environment variable, ports |
@@ -106,7 +127,10 @@ Every setting, and the Docker setup: [docs/setup.md](docs/setup.md).
 
 - It finds risks for a lawyer to judge. It isn't legal advice.
 - A checked quote proves the passage exists, not that the risk is right.
-- There are no user accounts: one shared API key protects the service.
+- It rates some risks more severe than they are, and three in ten passages marked by lawyers have no closely matching quote.
+- Its quotes tend to be longer than needed. A judge model passed 84% of the findings that match a marked passage; an
+  earlier version, which found fewer, passed 89%.
+- Accounts are off until you set `ACCOUNTS_ENABLED=true`. A project has one owner; it cannot be shared with a colleague yet.
 
 ## License
 

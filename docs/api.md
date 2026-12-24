@@ -319,12 +319,18 @@ a human, and the advice for documents that have already finished:
 ```
 
 `status` is `awaiting_human` while at least one question is open, otherwise
-`processing`. A document's state is `processing`, `awaiting_human` or
-`completed`. Severities are `low`, `medium`, `high` and `critical`.
+`processing`. A document's state is `processing`, `awaiting_human`,
+`completed` or `failed`. Severities are `low`, `medium`, `high` and `critical`.
 Each risk carries the `quote` it rests on and the `page` it is on;
 `quote_verified` says whether that quote was found in the document (see
-[Legal review](how_it_works.md#legal-review)). `review_decision` is `auto_approved`, `human_approved` or `unreviewed_timeout`,
+[Legal review](how_it_works.md#legal-review)). `position` is the playbook's
+example position on that kind of clause (`title`, `prefer`, `fallback`, `notice`), or
+`null`. Each document also has `error` (why it could not be reviewed, else empty),
+`unread_pages`, `missing_attachments` and `malformed_risks`. `review_decision` is `auto_approved`, `human_approved` or `unreviewed_timeout`,
 and `needs_attention` is true for advice nobody answered in time.
+
+`group` is one of ten fixed headings worked out from `category`, which is the
+model's own words (`shared/risk_groups.py`); the UI lists long reviews under them.
 
 Once every document is done, `status` is `completed`, `documents` becomes the
 list of advice in the order the documents were submitted, and
@@ -412,9 +418,9 @@ clip was never kept.
 | `503` | Temporal is unreachable (`TemporalConnectionError`), a running workflow could not be queried, or the voice service is down (`VoiceUnavailableError`) |
 | `500` | The workflow failed, or anything else |
 
-The PDF workflow returns a `ProcessPdfResult` (`schemas/process_pdf_result.py`),
+The PDF workflow returns a `ProcessPdfResult` (`shared/schemas/process_pdf_result.py`),
 which both `/process` endpoints pass straight through; the legal review returns
-a `LegalReviewResult` (`schemas/legal_review.py`). `workflow_id` is what you look
+a `LegalReviewResult` (`shared/schemas/legal_review.py`). `workflow_id` is what you look
 up in the Temporal UI.
 
 ### Task ids
@@ -439,6 +445,43 @@ Grepping one task id gives you that run and nothing else.
 
 ## Authentication
 
+There are two ways to protect the API: accounts for people, and a key for scripts. They can be used together.
+
+### Accounts
+
+```bash
+uv run alembic upgrade head      # creates the tables
+ACCOUNTS_ENABLED=true            # in .env
+```
+
+Open the page and create the first account **straight away**: it is the administrator's, and until it exists, anyone who
+can reach the page could make it. After that only an administrator adds people, on the account page.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /account/state` | whether people sign in here, and whether the first account is still to be made |
+| `POST /account/first` | creates the first account; `409` once there is one |
+| `POST /account/sign-in`, `POST /account/sign-out` | opens and ends a session |
+| `GET /account/me` | who is signed in |
+| `POST /account/password` | changes your password and signs you out everywhere |
+| `GET /account/people`, `POST /account/people` | lists and adds people; administrators only |
+
+- **You see only what is yours.** A project belongs to whoever created it, a review to whoever submitted it. Anybody
+  else's is a `404`, the same as one that does not exist. An administrator sees everything, including what was made
+  before there were accounts.
+- **One check covers every route.** `let_in` in `presentation/auth.py` looks at every project, review and document a
+  request names, in its path, its query and its body. `tests/presentation/test_accounts.py` walks the API's own schema
+  as a stranger and expects `404` from every route.
+- **Passwords** are hashed with scrypt. Five wrong ones in a minute, for one address from one place, and the next is
+  refused. That count is kept in memory, so each API process has its own.
+- **The session** is a random token in an `HttpOnly`, `SameSite=Strict` cookie. The database holds only its hash.
+  Behind HTTPS the cookie is also `Secure`; a proxy has to pass on `X-Forwarded-Proto`.
+- If the database is down, nobody gets in.
+
+There is no "forgot my password" yet: an administrator cannot reset one from the page.
+
+### The key
+
 One shared secret on an `X-API-Key` header, checked before any route runs. Not a
 user model: there is nothing here about who you are, only that you were given
 the key — the difference between "anyone who can reach the port owns every
@@ -457,9 +500,9 @@ curl -H "X-API-Key: $API_KEY" http://localhost:8000/projects
   ask for the key.
 - The browser keeps it in `sessionStorage` — it goes when the tab does — and a
   `401` raises an inline form rather than a modal dialog.
-- The dependency hangs off the routers in `main.py` rather than off each route,
+- The dependency hangs off the routers in `presentation/app.py` rather than off each route,
   so an endpoint added later is covered by having been added at all.
-  `tests/test_auth.py` walks the app's own OpenAPI schema and asserts every
+  `tests/presentation/test_auth.py` walks the app's own OpenAPI schema and asserts every
   operation answers `401` without the key.
 - The comparison is `hmac.compare_digest`: `==` returns as soon as two bytes
   differ, and how long it took says how much of the key was right.

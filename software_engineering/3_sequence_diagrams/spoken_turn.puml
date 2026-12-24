@@ -1,0 +1,41 @@
+@startuml
+!include ../_style.iuml
+title A spoken question and answer
+autonumber
+
+actor Lawyer
+participant "ui/ (browser)" as UI
+box "presentation" #EEF3FB
+  participant "routes/voice.py" as Route
+end box
+box "business" #F1F8EE
+  participant "use_cases/voice" as UC
+end box
+box "data" #FDF4E8
+  participant "clients/voice\nVoiceService" as Client
+  participant "storage/audio_store\nstorage/chat_store" as Store
+end box
+participant "voice/\n(own process, GPU)" as Voice
+
+Lawyer -> UI : speaks
+UI -> Route : POST /voice/transcribe (WAV)
+Route -> UC : transcribe_question
+UC -> Client : transcribe
+Client -> Voice : /transcribe
+Voice --> UC : text
+opt it belongs to a turn, and STORE_AUDIO is on
+  UC -> Store : store_audio (question)
+end
+UC --> UI : text
+note over UI : The text is asked like a typed question:\nsee ask_the_chat.
+UI -> Route : POST /voice/speak (the answer)
+Route -> UC : speak_answer
+UC -> Client : speak_timed
+Client -> Voice : /speak
+Voice --> UC : audio, and when each word is said
+opt it belongs to a turn, and STORE_AUDIO is on
+  UC -> Store : store_audio, store_timings, save_thread
+end
+UC --> UI : audio and timings
+UI --> Lawyer : reads aloud, highlighting each word
+@enduml

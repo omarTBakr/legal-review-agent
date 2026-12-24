@@ -18,12 +18,16 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from enums.LLMProvider import LLMProvider
-from interfaces.llm.nvidia import NvidiaLLM
-from interfaces.llm.ollama import OllamaLLM
-from interfaces.llm.openrouter import OpenRouterLLM
-from utils.config import Settings
-from utils.logger import get_logger
+from data.clients.llm.nvidia import NvidiaLLM
+from data.clients.llm.ollama import OllamaLLM
+from data.clients.llm.openrouter import OpenRouterLLM
+from data.clients.llm.traced import TracedLLM
+from evaluation.common.pacing import PacedTransport
+from evaluation.config import get_eval_settings
+from shared import tracing
+from shared.config import Settings
+from shared.enums.LLMProvider import LLMProvider
+from shared.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -106,8 +110,11 @@ class TokenMeter:
 
     def hosted_client(self, settings: Settings, base_url: str, api_key: str) -> httpx.AsyncClient:
         """A client for any hosted OpenAI-compatible endpoint, reporting here."""
+        limit = get_eval_settings().requests_per_minute
+
         return httpx.AsyncClient(
             base_url=base_url,
+            transport=PacedTransport(limit) if limit else None,
             timeout=settings.llm_timeout_seconds,
             headers={"Authorization": f"Bearer {api_key}"},
             event_hooks={"response": [self._hook()]},
@@ -160,12 +167,13 @@ class TokenMeter:
         scoped = settings.model_copy(update=overrides)
 
         if chosen is LLMProvider.OLLAMA:
-            return OllamaLLM(scoped, client=self.ollama_client(scoped))
+            llm = OllamaLLM(scoped, client=self.ollama_client(scoped))
+        elif chosen is LLMProvider.NVIDIA:
+            llm = NvidiaLLM(scoped, client=self.hosted_client(scoped, scoped.nvidia_base_url, scoped.nvidia_api_key))
+        else:
+            llm = OpenRouterLLM(scoped, client=self.client(scoped))
 
-        if chosen is LLMProvider.NVIDIA:
-            return NvidiaLLM(scoped, client=self.hosted_client(scoped, scoped.nvidia_base_url, scoped.nvidia_api_key))
-
-        return OpenRouterLLM(scoped, client=self.client(scoped))
+        return TracedLLM(llm) if tracing.enabled() else llm
 
     async def load_prices(self) -> None:
         """

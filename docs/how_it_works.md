@@ -20,7 +20,7 @@ Each run gets a short random id, so `report.pdf` uploaded twice becomes
 Both the PDF and its Markdown share the same run id, and the workflow id is
 derived from the PDF key so a retried upload deduplicates.
 
-Retry behaviour comes from named policies in `enums/RetryPolicy/` rather than
+Retry behaviour comes from named policies in `shared/enums/RetryPolicy/` rather than
 being spelled out at each call site: `StorageRetryPolicy()` retries three times
 with a one-second initial backoff, `ParsingRetryPolicy()` twice with a
 five-second one, and `StrictRetryPolicy()` does not retry at all. Storage steps
@@ -34,17 +34,36 @@ each in `S3_PDF_BUCKET` under its own key, and starts one `LegalReviewWorkflow`
 
 1. `download_pdf` pulls the PDF onto the worker (the same activity the other
    pipeline uses)
-2. `split_pages` parses it page by page and groups the pages into batches of
-   `LEGAL_PAGES_PER_BATCH`
-3. `analyze_batch` sends the batches to the model one at a time and validates
-   each reply into a summary and a list of key risks
-4. `merge_advice` consolidates the batches into one review; a document that fit
-   in a single batch skips this call
-5. if the model asked a question, the document waits for
+2. `split_pages` parses it page by page, stores the text in the bucket, and groups
+   the pages into batches of `LEGAL_PAGES_PER_BATCH`. Only page numbers go through
+   Temporal; the contract's text stays out of its history (the quotes on the risks
+   are in it)
+3. `analyze_batch` sends the batches to the model, four at a time, and validates
+   each reply into a summary and a list of key risks. Each part comes with the
+   definitions it uses that are written elsewhere in the contract
+4. `merge_advice` puts the batches together: code merges the risks, so none is
+   lost or reworded, and the model writes the summary of the whole; a document
+   that fit in a single batch skips this call
+5. `second_look` puts together the clauses that no risk was quoted from and has the
+   model read those once more (`LEGAL_SECOND_LOOK`). Code then checks for missing
+   facts: no governing law or a blank party name raises a question, and exhibits
+   that are mentioned but not attached are listed
+6. if there is a question, the document waits for
    `POST /legal/{task_id}/respond`, and `human_followup` revises the advice
    with the answer
-6. `upload_advice` writes the advice JSON to `S3_LEGAL_ADVICE` as
+7. `upload_advice` writes the advice JSON to `S3_LEGAL_ADVICE` as
    `<pdf key without .pdf>.advice.json`
+
+**When something fails.** One PDF that can't be read gets an `error` in its place and
+the others are still reviewed. A part that fails three times is left out and its
+pages are named in `unread_pages`. If the second look fails, the first reading
+stands. The review as a whole fails only when no document could be reviewed. A
+refused API key is not tried again.
+
+**The playbook.** Each risk is matched, in code, to one of the example positions in
+`business/playbook/positions.toml`, and shows what to ask for and what to accept. No
+lawyer has checked those positions, and the page says so. A risk that fits none
+shows none.
 
 **Concurrency.** At most `LEGAL_MAX_CONCURRENT_PDFS` documents (default 10) are
 in flight at once. The limit is a semaphore inside the workflow rather than a
@@ -69,10 +88,14 @@ with an answer is `human_approved`; advice that never needed a human is
 moment it is stored, so `GET /legal/{task_id}` returns finished documents under
 `results` while the rest of the review is still running.
 
-**Evidence.** Every risk must quote the passage it rests on, word for word,
-and give its page. Each page of a batch opens with a `<!-- page N -->` marker,
-so the model can cite real page numbers. The quote is then checked in code
-(`utils/evidence.py`), not taken on trust. It counts as verified only if it
+**Evidence.** Every risk must rest on a passage of the contract. The model never
+copies that passage: every sentence it reads has a number, it answers with the
+numbers, and code takes the words and the page from there
+(`business/review/sentences.py`). When a number is off by one or two and a
+neighbour clearly says what the description says, the neighbour is quoted.
+Quotes are still checked in code (`business/review/evidence.py`), because an
+answer to a question, a hosted model that ignores the format or an older prompt
+can still bring a written one. A quote counts as verified only if it
 appears in the batch it came from, after both sides are normalized (case,
 whitespace, curly quotes, Markdown), or if a close fuzzy match covers 90% of
 it. The page where it was found replaces the page the model claimed. Quotes
@@ -83,10 +106,14 @@ verified after them only if its quote is one that was already verified, or
 part of one.
 
 **Batching and the model.** Each batch of up to `LEGAL_PAGES_PER_BATCH` pages
-(default 30) is one model call, plus one merge call per document with more
+(default 5) is one model call, plus one merge call per document with more
 than one batch. A reply may be up to `LLM_MAX_TOKENS` long (default 16000),
-which leaves room for the merged review of a large document with many risks,
+which leaves room for a batch with many risks,
 and a call may take up to `LLM_TIMEOUT_SECONDS` (default 300).
+
+The reply has to fit a schema (`business/prompts/schemas.py`), which NVIDIA and
+Ollama enforce while the model writes. A hosted model that refuses schemas is
+asked for plain JSON instead.
 
 A reply cut off at the token limit is an error, not something to salvage:
 repairing it would silently drop every risk the model had not written yet.
@@ -101,9 +128,9 @@ gives model calls three attempts, backing off from ten seconds.
 
 The model is whatever `OPENROUTER_MODEL` names. The client asks for JSON output
 and validates the reply either way, so choose a model that follows JSON
-instructions reliably. Activities ask `interfaces.get_llm()` for the model and
+instructions reliably. Activities ask `data.clients.llm.get_llm()` for the model and
 never import a vendor client, so another provider is one more `LLMInterface`
-implementation registered in `interfaces/llm_factory.py`.
+implementation registered in `data/clients/llm/factory.py`.
 
 ### Projects
 
@@ -157,7 +184,7 @@ document with its decision, summary and risks, each risk quoting the passage it
 rests on, with the full advice JSON attached. Every value the model produced is
 escaped before it goes in.
 
-`activities/send_report.py` sends it, so Temporal retries a mail server that is
+`business/activities/send_report.py` sends it, so Temporal retries a mail server that is
 briefly unreachable. Two failures are deliberately not the same:
 
 - **no SMTP configured** is reported, not raised. The review succeeded, and

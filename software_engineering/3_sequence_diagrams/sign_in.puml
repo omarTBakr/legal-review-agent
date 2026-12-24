@@ -1,0 +1,43 @@
+@startuml
+!include ../_style.iuml
+title Signing in, and opening a project — with ACCOUNTS_ENABLED
+autonumber
+
+actor Lawyer
+box "presentation" #EEF3FB
+  participant "routes/accounts.py" as Route
+  participant "auth.py\nlet_in" as Gate
+  participant "routes/projects.py" as Projects
+end box
+box "business" #F1F8EE
+  participant "use_cases/accounts" as UC
+end box
+box "data" #FDF4E8
+  participant "database/account_store" as DB
+end box
+
+Lawyer -> Route : POST /account/sign-in
+Route -> UC : sign_in(email, password)
+UC -> UC : five wrong tries in a minute? 429
+UC -> DB : with_password(email)
+UC -> UC : scrypt, also when the address is unknown
+alt wrong
+  UC --> Lawyer : 401, without saying which was wrong
+else right
+  UC -> DB : open_session(hash of a random token)
+  Route --> Lawyer : cookie: HttpOnly, SameSite=Strict
+end
+== every other request ==
+Lawyer -> Gate : GET /projects/{id}, with the cookie
+Gate -> UC : signed_in(token)
+UC -> DB : session_account(hash of the token)
+Gate -> Gate : every project, review and document\nnamed in the path, the query and the body
+Gate -> UC : check_access
+UC -> DB : who owns them?
+alt somebody else's
+  Gate --> Lawyer : 404, the same as one that does not exist
+else yours, or you are an administrator
+  Gate -> Projects : the request goes on
+  Projects --> Lawyer : the project
+end
+@enduml

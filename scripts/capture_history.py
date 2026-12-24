@@ -21,9 +21,9 @@ import re
 import sys
 from pathlib import Path
 
-from utils.config import get_setting
-from utils.logger import get_logger, setup_logging
-from utils.temporal_client import get_temporal_client
+from data.clients.temporal_client import get_temporal_client
+from shared.config import get_setting
+from shared.logger import get_logger, setup_logging
 
 logger = get_logger(__name__)
 

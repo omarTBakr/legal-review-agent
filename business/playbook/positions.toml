@@ -1,0 +1,193 @@
+# The playbook: for each kind of clause, what to ask for, what to accept, and what to refuse.
+#
+# These are EXAMPLES written for this project. No lawyer has checked them.
+# `also` holds other words for the same thing, so that a question finds it.
+
+[[position]]
+title = "Liability cap"
+also = "limitation of liability, maximum liability, capped damages"
+prefer = "Each side's total liability is capped at the fees paid or payable in the last 12 months, and the cap applies to both sides equally."
+fallback = "A cap of up to 24 months of fees, still the same for both sides."
+refuse = "A cap that protects only the other side, or a cap low enough to make their obligations meaningless."
+
+[[position]]
+title = "Uncapped liability"
+also = "unlimited liability, exceptions to the cap, carve-outs"
+prefer = "Only what the law does not allow to be limited is uncapped, such as fraud, or death caused by negligence."
+fallback = "Breach of confidentiality and data protection sit under a separate higher cap."
+refuse = "Unlimited liability for ordinary breach of contract."
+
+[[position]]
+title = "Indirect losses"
+also = "consequential damages, lost profits, special damages"
+prefer = "Neither side is liable for indirect or consequential loss, including lost profit."
+fallback = "Direct loss of profit can be claimed, within the cap."
+refuse = "An exclusion that only protects the other side."
+
+[[position]]
+title = "Indemnity"
+also = "indemnification, hold harmless, defend"
+prefer = "Indemnities cover third-party claims only, are mutual, and sit under the liability cap."
+fallback = "An uncapped indemnity for third-party intellectual property claims, given by the side that supplies the work."
+refuse = "A one-sided indemnity for any loss, or one without control over the defence of a claim."
+
+[[position]]
+title = "Liquidated damages"
+also = "penalty, fixed damages, late delivery charge"
+prefer = "No fixed damages; the ordinary remedy applies."
+fallback = "A genuine estimate of loss, capped at 10% of the price, and the only remedy for that delay."
+refuse = "A fixed sum with no upper limit, or one payable on top of ordinary damages."
+
+[[position]]
+title = "Warranties"
+also = "guarantee, as is, disclaimer of warranty"
+prefer = "The supplier warrants that the work meets its description and is done with reasonable skill for at least 12 months."
+fallback = "A 90-day warranty with repair or re-performance first, then a refund."
+refuse = "Work supplied as is with every warranty excluded."
+
+[[position]]
+title = "Insurance"
+also = "insurance cover, additional insured"
+prefer = "Each side carries cover normal for its business and shows a certificate on request."
+fallback = "Named minimum amounts that match cover already held."
+refuse = "An amount of cover that has to be bought specially, or cover with no upper limit."
+
+[[position]]
+title = "Termination for convenience"
+also = "terminate without cause, get out early, early exit, end the contract early"
+prefer = "We may end the contract at any time on 30 days' notice, paying only for work done."
+fallback = "Up to 90 days' notice, or a break date each year."
+refuse = "Only the other side can leave without a reason, or leaving costs the whole remaining price."
+
+[[position]]
+title = "Termination for breach"
+also = "material breach, cure period, default"
+prefer = "Either side may end the contract for a material breach not fixed within 30 days of notice."
+fallback = "A shorter 10-day period for unpaid undisputed invoices."
+refuse = "Immediate termination for any breach, however small."
+
+[[position]]
+title = "Automatic renewal"
+also = "renewal term, evergreen, notice to stop renewal, non-renewal"
+prefer = "The contract ends on its end date unless both sides agree in writing to renew."
+fallback = "Renewal for one year at a time, with a reminder and up to 60 days to say no."
+refuse = "Renewal for several years, or a notice window longer than 90 days."
+
+[[position]]
+title = "After the contract ends"
+also = "survival, post-termination duties, transition, wind-down"
+prefer = "Only confidentiality, payment for work done, and liability continue, each for a stated time."
+fallback = "Transition help for up to 6 months at the usual rates."
+refuse = "Restrictions on trading that continue after the end without a time limit."
+
+[[position]]
+title = "Assignment"
+also = "transfer of the contract, anti-assignment, consent to assign"
+prefer = "Neither side transfers the contract without consent, which may not be unreasonably withheld; a transfer inside the same group is free."
+fallback = "Consent is not needed for a sale of the whole business."
+refuse = "The other side may transfer freely while we may not."
+
+[[position]]
+title = "Change of control"
+also = "acquisition, merger, sale of the company, takeover"
+prefer = "A change of ownership does not affect the contract."
+fallback = "Notice within 30 days, and a right to end it only if the buyer is a direct competitor."
+refuse = "Any change of ownership ends the contract or triggers a payment."
+
+[[position]]
+title = "Exclusivity"
+also = "exclusive dealing, sole supplier, exclusive rights"
+prefer = "No exclusivity: both sides may deal with anyone."
+fallback = "Exclusivity for a named product, place and period, which falls away if minimum volumes are missed."
+refuse = "Open-ended exclusivity that binds only us."
+
+[[position]]
+title = "Non-compete"
+also = "competition, restriction on competing business"
+prefer = "No non-compete."
+fallback = "Limited to a named activity and area while the contract runs, and at most 6 months after."
+refuse = "A worldwide restriction, or one lasting more than 12 months after the end."
+
+[[position]]
+title = "Non-solicitation"
+also = "no-hire, poaching staff, soliciting customers or employees"
+prefer = "Mutual, limited to people who worked on the contract, with general job adverts allowed."
+fallback = "Up to 12 months after the end."
+refuse = "A fixed payment for each person hired, or a ban on dealing with shared customers."
+
+[[position]]
+title = "Most favoured customer"
+also = "most favored nation, MFN, best price"
+prefer = "No best-price promise."
+fallback = "Limited to customers buying similar volumes on similar terms, looking forward only."
+refuse = "A promise across all customers with refunds going back in time."
+
+[[position]]
+title = "Minimum commitment"
+also = "minimum purchase, volume commitment, take or pay"
+prefer = "No minimum; we pay for what we order."
+fallback = "A minimum reviewed each year that can be carried over to the next."
+refuse = "A minimum for the whole term payable even when the supplier fails to deliver."
+
+[[position]]
+title = "Price changes"
+also = "price increase, price adjustment, indexation"
+prefer = "Prices are fixed for the term."
+fallback = "One increase a year, no more than inflation, with 60 days' notice and a right to leave."
+refuse = "The other side may change prices whenever it decides."
+
+[[position]]
+title = "Payment terms"
+also = "invoices, late payment, interest, set-off"
+prefer = "Payment within 45 days of a correct invoice, with a right to hold back disputed amounts."
+fallback = "30 days, with modest interest on late undisputed sums."
+refuse = "Payment in advance with no refund, or no right to dispute an invoice."
+
+[[position]]
+title = "Ownership of work"
+also = "intellectual property assignment, IP ownership, work product, joint ownership"
+prefer = "We own what is made for us once it is paid for; each side keeps what it already had."
+fallback = "The supplier keeps ownership and gives us a permanent licence for our business."
+refuse = "Our own materials or data become the other side's property, or ownership is joint with no rules for its use."
+
+[[position]]
+title = "Licence scope"
+also = "license grant, irrevocable or perpetual license, non-transferable licence, source code escrow"
+prefer = "A licence wide enough for our whole group for as long as we use the work."
+fallback = "A licence for the term, with source code released if the supplier fails."
+refuse = "A licence that cannot move with a reorganisation, or one we give that can never be ended."
+
+[[position]]
+title = "Confidentiality"
+also = "NDA, secret information, non-disclosure"
+prefer = "Mutual, limited to the purpose of the contract, for 3 years after it ends."
+fallback = "5 years, and for as long as it stays secret for trade secrets."
+refuse = "Duties on our side only, or no exception for what the law requires us to disclose."
+
+[[position]]
+title = "Data protection"
+also = "personal data, privacy, security breach, GDPR"
+prefer = "The supplier follows our instructions, reports a breach within 48 hours and deletes the data at the end."
+fallback = "Reporting within 72 hours and a named list of subcontractors."
+refuse = "A right to use our data for the supplier's own purposes."
+
+[[position]]
+title = "Audit rights"
+also = "inspection of records, books and records"
+prefer = "One audit a year on 30 days' notice, in working hours, at the auditor's cost."
+fallback = "Costs move to the audited side when an underpayment above 5% is found."
+refuse = "Audits at any time without notice, or access to records about other customers."
+
+[[position]]
+title = "Governing law and disputes"
+also = "jurisdiction, arbitration, venue, courts"
+prefer = "Our own law and courts, after 30 days of talks between managers."
+fallback = "A neutral law with arbitration in a neutral place."
+refuse = "The other side alone chooses where a dispute is heard."
+
+[[position]]
+title = "Force majeure"
+also = "events outside control, act of god"
+prefer = "Mutual, for events truly outside control, and either side may leave after 60 days."
+fallback = "90 days, with payment paused for what is not delivered."
+refuse = "Cover for price rises or staff shortages, or a duty to keep paying for nothing."

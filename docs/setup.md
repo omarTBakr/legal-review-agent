@@ -48,7 +48,12 @@ cp .env.example .env
 | `TEMPORAL_NAMESPACE` | Temporal namespace (default `default`) |
 | `TEMPORAL_TASK_QUEUE` | Task queue for the workflow and activities (default `process_pdf_queue`) |
 | `LOG_LEVEL` | Root log level (default `INFO`) |
-| `RUN_WORKER_IN_API` | Run the PDF worker inside the API process (default `false`) |
+| `RUN_WORKER_IN_API` | Run both workers inside the API process (default `false`) |
+| `ACCOUNTS_ENABLED` | People sign in and see only their own projects (default `false`). See [Authentication](api.md#accounts) |
+| `SESSION_DAYS` | How long a sign-in lasts (default `7`) |
+| `RERANKER_ENABLED` | Let a cross-encoder put the found clauses in order (default `false`, and [why](voice_and_chat.md)). Start it with `docker compose --profile rerank up -d --wait` |
+| `RERANKER_URL` | Where it runs (default `http://127.0.0.1:8083`) |
+| `RERANKER_TIMEOUT_SECONDS` | Past this the search answers in its own order (default `20`) |
 | `API_KEY` | Shared secret required on the `X-API-Key` header. **Empty leaves every route open**, which is right on a laptop and nowhere else; the API and the voice service both read it and warn at startup when it is unset |
 | `OPENROUTER_API_KEY` | OpenRouter API key, needed by the legal review worker |
 | `OPENROUTER_MODEL` | OpenRouter model id the legal review uses |
@@ -57,6 +62,10 @@ cp .env.example .env
 | `NVIDIA_API_KEY` | NVIDIA API key (`nvapi-…`), for `LLM_PROVIDER=nvidia` |
 | `NVIDIA_BASE_URL` | NVIDIA API base URL (default `https://integrate.api.nvidia.com/v1`) |
 | `NVIDIA_MODEL` | Which NVIDIA-hosted model answers |
+| `LEGAL_CITATION_TRIES` | How often the model may correct citations that failed a check (default `2`; `0` switches it off) |
+| `LEGAL_CITATION_LOOK_UP` | Search the contract for quotes that are still not in it (default `true`) |
+| `LEGAL_PROMPT_VERSION` | Which version of the review prompt to use; `0`, the default, is the newest. See [prompts.md](prompts.md) |
+| `NVIDIA_THINK` | Let a reasoning model think first (default `false`; one contract took 37s without, and gave no reply in 105s with) |
 | `EVAL_JUDGE_PROVIDER` / `EVAL_ADJUDICATOR_PROVIDER` | Override the provider for one evaluation layer, so a hosted reviewer can be graded by a local model for nothing |
 | `OLLAMA_BASE_URL` | Local Ollama server (default `http://localhost:11434`) |
 | `OLLAMA_MODEL` | Which `ollama list` model answers (default `gemma4:e4b`) |
@@ -70,8 +79,9 @@ cp .env.example .env
 | `S3_LEGAL_ADVICE` | Bucket the advice JSON lands in (default `legaladvice`) |
 | `S3_PROJECTS` | Bucket holding everything a project owns (default `projects`) |
 | `LEGAL_TASK_QUEUE` | Task queue for the legal review (default `legal_advice_queue`) |
-| `LEGAL_MAX_CONCURRENT_PDFS` | Documents in flight at once within one review (default `10`) |
-| `LEGAL_PAGES_PER_BATCH` | Pages per model call (default `30`) |
+| `LEGAL_MAX_CONCURRENT_PDFS` | Documents in flight at once within one review, and model calls too (default `10`) |
+| `LEGAL_PAGES_PER_BATCH` | Pages per model call (default `5`). Smaller parts find more risks and cost more calls: see [prompts.md](prompts.md) |
+| `LEGAL_SECOND_LOOK` | Read the clauses no risk was quoted from a second time (default `true`) |
 | `LEGAL_MAX_PDFS` | Most documents accepted in one request (default `20`) |
 | `HUMAN_INPUT_TIMEOUT_SECONDS` | How long a document waits for an answer before finishing unreviewed (default `3600`) |
 | `SMTP_HOST` | Mail server the report is sent through; empty means no report is emailed |
@@ -108,7 +118,7 @@ all pointed at the same Temporal server.
 ```bash
 temporal server start-dev                       # 1. Temporal
 uv run worker.py                                # 2. PDF worker
-uv run python -m workers.legal_advice_worker    # 3. legal review worker
+uv run python -m business.workers.legal_advice_worker    # 3. legal review worker
 uv run main.py                                  # 4. API and browser UI
 uv run --directory voice main.py                # 5. voice service, for chat
 ```
@@ -116,14 +126,13 @@ uv run --directory voice main.py                # 5. voice service, for chat
 The voice service is optional: without it a review still runs, and questions
 can still be typed. Only the microphone and the spoken answers need it.
 
-For the PDF pipeline alone, `RUN_WORKER_IN_API=true` has the API host the PDF
-worker, so Temporal and `uv run main.py` are enough. That setting covers only
-the PDF worker; the legal review always needs its own. In production leave
+To try it out, `RUN_WORKER_IN_API=true` has the API host both workers, so
+Temporal and `uv run main.py` are enough. In production leave
 `RUN_WORKER_IN_API` off, so a slow parse cannot starve request handling and
 in-flight work survives an API restart.
 
 Startup fails loudly if `RUN_WORKER_IN_API` is set and Temporal cannot be
-reached: an API that was asked to host a worker but has none would accept
+reached: an API that was asked to host the workers but has none would accept
 uploads that nothing ever picks up.
 
 ### With the workers in Docker
@@ -133,13 +142,13 @@ network a Docker Compose Temporal stack runs on, and reaches Temporal there as
 `temporal:7233`:
 
 ```bash
-docker compose -f workers/process_pdf_worker/Docker/docker-compose.yml up -d --build
-docker compose -f workers/legal_advice_worker/Docker/docker-compose.yml up -d --build
+docker compose -f business/workers/process_pdf_worker/Docker/docker-compose.yml up -d --build
+docker compose -f business/workers/legal_advice_worker/Docker/docker-compose.yml up -d --build
 RUN_WORKER_IN_API=false uv run main.py
 ```
 
-Keep `RUN_WORKER_IN_API=false` for the API while the PDF worker runs in a
-container, or two workers poll the same queue. More under
+Keep `RUN_WORKER_IN_API=false` for the API while the workers run in
+containers, or two workers poll the same queue. More under
 [Running a worker in Docker](temporal.md#running-a-worker-in-docker).
 
 ### Ports
@@ -161,7 +170,7 @@ with a 202 and the task simply stays `processing` until a worker appears.
 ### Browser UI
 
 `http://127.0.0.1:8000/` opens a UI for the legal review pipeline (see
-[Demo](demo.md#demo)). It lives in `ui/` as plain HTML, CSS and
+[Demo](demo.md#demo)). It lives in `presentation/ui/` as plain HTML, CSS and
 JavaScript with no build step, and the API serves it at `/ui`. Upload several
 PDFs, watch each document's progress, answer the model's questions as they
 come up, and read each document's results as soon as it finishes, without

@@ -1,6 +1,5 @@
 """The fast suite: matching testingDocs expectations, and the three numbers."""
 
-from enums.RiskSeverity import RiskSeverity
 from evaluation.common.pipeline import ReviewResult
 from evaluation.fixtures.scorer import (
     DOCUMENTS_DIR,
@@ -11,7 +10,8 @@ from evaluation.fixtures.scorer import (
     severity_gap,
     summarize,
 )
-from schemas.legal_advice import LegalAdvice
+from shared.enums.RiskSeverity import RiskSeverity
+from shared.schemas.legal_advice import LegalAdvice
 
 ANCHOR = "The Client's aggregate liability under this Agreement is unlimited and is not capped by reference to the fees paid."
 
@@ -215,8 +215,8 @@ def test_every_shipped_anchor_really_appears_in_its_document():
     that drifted from the document it describes — a broken suite that would
     otherwise read as a broken review.
     """
-    from parsers.pymupdf_parser import parse_pdf_pages
-    from utils.evidence import normalize
+    from business.documents.pymupdf_parser import parse_pdf_pages
+    from business.review.evidence import normalize
 
     for entry in load_expected():
         pages = [normalize(page) for page in parse_pdf_pages(DOCUMENTS_DIR / entry.filename)]

@@ -1,9 +1,11 @@
 """The end-to-end miss rate, which is the number that gets quoted."""
 
+import pytest
+
 from evaluation.layer1_metrics.risk_recall import RiskRecallScore, RiskRecord
 from evaluation.layer2_judge.escalation import build_queue
 from evaluation.layer2_judge.judge import JudgeVerdict
-from evaluation.run import end_to_end_miss_rate, findings_to_judge
+from evaluation.run import end_to_end_miss_rate, findings_to_judge, parameter_count
 
 
 def verdict(score: float, category: str = "Non-Compete", reason: str = "clear", error: str = "") -> JudgeVerdict:
@@ -117,3 +119,11 @@ def test_only_matched_findings_are_sent_to_the_judge():
     assert len(findings) == 1
     assert findings[0][1] == "Non-Compete"
     assert findings[0][3].description == "matched"
+
+
+@pytest.mark.parametrize(
+    ("model", "size"),
+    [("nvidia/nemotron-3.5-super-vl-120b-a12b", 120), ("qwen/qwen4-35b-a3b", 35), ("anthropic/claude-sonnet-5", 0)],
+)
+def test_the_size_is_read_from_a_model_id_that_states_one(model, size):
+    assert parameter_count(model) == size

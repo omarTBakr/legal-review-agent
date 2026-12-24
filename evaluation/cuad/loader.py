@@ -28,6 +28,8 @@ class Clause:
     category: str
     definition: str
     spans: tuple[str, ...]
+    # where each span begins in the contract's text, for scoring by position
+    starts: tuple[int, ...] = ()
 
     @property
     def annotated(self) -> bool:
@@ -73,9 +75,11 @@ def parse_contracts(payload: dict) -> list[Contract]:
         for paragraph in entry.get("paragraphs") or []:
             # one paragraph per contract in CUAD v1; concatenating is defensive
             # only in the sense that it keeps the text complete if that changes
+            offset = len(text)
             text += paragraph.get("context") or ""
 
             for question in paragraph.get("qas") or []:
+                answers = [answer for answer in question.get("answers") or [] if str(answer.get("text", "")).strip()]
                 category = str(question.get("id", "")).split(_ID_SEPARATOR)[-1].strip()
                 if not category:
                     continue
@@ -83,11 +87,8 @@ def parse_contracts(payload: dict) -> list[Contract]:
                     Clause(
                         category=category,
                         definition=_split_question(str(question.get("question", ""))),
-                        spans=tuple(
-                            str(answer.get("text", "")).strip()
-                            for answer in question.get("answers") or []
-                            if str(answer.get("text", "")).strip()
-                        ),
+                        spans=tuple(str(answer["text"]).strip() for answer in answers),
+                        starts=tuple(offset + int(answer.get("answer_start") or 0) for answer in answers),
                     )
                 )
 

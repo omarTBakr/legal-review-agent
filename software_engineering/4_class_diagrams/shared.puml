@@ -1,0 +1,152 @@
+@startuml
+!include ../_style.iuml
+title shared — used by every tier
+
+package "schemas" {
+  class LegalAdvice {
+    summary : str
+    needs_human : bool
+    question : str
+    malformed_risks : int
+    from_model(raw)
+  }
+  class KeyRisk {
+    description, location, quote : str
+    page : int
+    confidence : float
+    category, recommended_action : str
+    quote_verified : bool
+    group
+    from_model(raw)
+  }
+  class LegalReviewInput {
+    task_id, pdf_keys
+    pages_per_batch
+    max_concurrent_pdfs
+    human_input_timeout_seconds
+    report_email, project_id, bucket
+  }
+  class LegalReviewResult {
+    task_id
+  }
+  class DocumentAdvice {
+    pdf_key
+  }
+  class PageBatch {
+    index, first_page, last_page
+    markdown
+  }
+  class Project {
+    id, name, description, email
+    prefix
+  }
+  class ProjectReview {
+    task_id, workflow_id, pdf_keys
+    submitted_at, supersedes
+  }
+  class ChatThread {
+    task_id, project_id
+    render(limit)
+  }
+  class ChatTurn {
+    question, answer
+    citations, steps, unread_pages
+    question_audio, answer_audio
+  }
+  class Prompt {
+    system, user_template
+    version, expects_json
+    schema, cites_by_number
+    render(variables)
+  }
+  class Account {
+    id, email, name
+    is_admin
+  }
+  class Chunk {
+    index, page, heading, text
+    for_embedding
+  }
+}
+package "enums" {
+  enum RiskSeverity {
+    LOW
+    MEDIUM
+    HIGH
+    CRITICAL
+  }
+  enum ReviewDecision {
+    AUTO_APPROVED
+    HUMAN_APPROVED
+    HUMAN_REJECTED
+    UNREVIEWED_TIMEOUT
+  }
+  enum TaskStatus {
+    PROCESSING
+    AWAITING_HUMAN
+    COMPLETED
+    FAILED
+    CANCELED
+    TERMINATED
+    TIMED_OUT
+    CONTINUED_AS_NEW
+  }
+  enum PromptName
+}
+package "exceptions" {
+  class AIAgentError
+  class ConfigurationError
+  class ValidationError
+  class NotFoundError
+  class ConflictError
+  class IdempotencyConflict
+  class StorageError
+  class ParsingError
+  class RetrievalError
+  class LLMError
+  class WorkflowError
+  class NotificationError
+  class VoiceError
+}
+package "one file each" as Files {
+  class Settings <<config.py>> {
+    temp_root
+    idempotency_path
+  }
+  class "logger" as L <<module>>
+  class "tracing" as Tr <<module>> {
+    step(), score(), flush()
+  }
+  class "risk_groups" as RG <<module>> {
+    risk_group(category)
+  }
+  class "workflow_ids" as WI <<module>>
+  class "api_key" as AK <<module>>
+}
+
+LegalReviewResult *-- "many" DocumentAdvice
+DocumentAdvice *-- LegalAdvice
+LegalAdvice *-- "many" KeyRisk
+LegalAdvice --> ReviewDecision
+KeyRisk --> RiskSeverity
+KeyRisk ..> RG : its topic
+Project "1" -- "many" ProjectReview : by project id
+ProjectReview "1" -- "0..1" ChatThread : by task id
+ChatThread *-- "many" ChatTurn
+Prompt --> PromptName
+
+AIAgentError <|-- ConfigurationError
+AIAgentError <|-- ValidationError
+AIAgentError <|-- NotFoundError
+AIAgentError <|-- ConflictError
+ConflictError <|-- IdempotencyConflict
+AIAgentError <|-- StorageError
+AIAgentError <|-- ParsingError
+AIAgentError <|-- RetrievalError
+AIAgentError <|-- LLMError
+AIAgentError <|-- WorkflowError
+AIAgentError <|-- NotificationError
+AIAgentError <|-- VoiceError
+L ..> Settings
+Tr ..> Settings
+@enduml

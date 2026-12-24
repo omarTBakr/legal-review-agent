@@ -1,0 +1,34 @@
+@startuml
+!include ../_style.iuml
+title Projects and rounds
+left to right direction
+
+actor Lawyer
+rectangle "business/use_cases/projects.py" {
+  usecase "Create a project\n(create_project)" as Create
+  usecase "List projects\n(all_projects)" as List
+  usecase "Open one, with its reviews\n(project_with_reviews)" as Open
+  usecase "Read a stored review\n(stored_review)" as Stored
+  usecase "Read the risk register\n(project_register)" as Register
+  usecase "Compare two rounds\n(compare_reviews)" as Compare
+}
+usecase "Leave out replaced rounds" as Superseded
+usecase "Pair risks by their quotes" as Pair
+database "Bucket" as S3
+
+Lawyer --> Create
+Lawyer --> List
+Lawyer --> Open
+Lawyer --> Stored
+Lawyer --> Register
+Lawyer --> Compare
+Register ..> Superseded : <<include>>
+Compare ..> Pair : <<include>>
+Create --> S3
+List --> S3
+Open --> S3
+Stored --> S3
+Superseded --> S3
+Pair --> S3
+note bottom of Compare : No model is called for\nany of these.
+@enduml

@@ -3,12 +3,11 @@
 The workflow's activities each do one model call and one piece of validation;
 what surrounds them is scheduling, retries and S3. This calls the same prompts,
 the same LegalAdvice.from_model, the same verify_risks and the same
-carry_verification, in the same order, without a worker. The scores therefore
-measure the review, and a change to prompts/legal_advice.py moves them.
+merged_advice, in the same order, without a worker. The scores therefore
+measure the review, and a new version of the review prompt moves them.
 
-Two things the workflow does are deliberately not reproduced here: retries, so
-that a malformed reply shows up as a failure rather than being quietly papered
-over, and the human follow-up, which has no human in a batch run.
+A step is tried three times, as Temporal tries it, and the failed tries are
+counted in the result. The human follow-up is left out: a batch run has no human.
 
 CUAD ships plain text, not PDFs, so `paginate` stands in for the parser when the
 corpus is CUAD. That is the one stage of the pipeline the CUAD numbers do not
@@ -16,19 +15,25 @@ exercise; the fixture suite runs the real parser over real PDFs and covers it.
 """
 
 import asyncio
-import json
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
-from enums.PromptName import PromptName
-from interfaces.llm.interface import LLMInterface
-from parsers.pymupdf_parser import parse_pdf_pages
-from prompts import get_prompt
-from schemas.key_risk import KeyRisk
-from schemas.legal_advice import LegalAdvice
-from schemas.page_batch import PageBatch
-from utils.batching import split_pages_into_batches
-from utils.evidence import carry_verification, verify_risks
-from utils.logger import get_logger
+from business.documents.batching import split_pages_into_batches
+from business.documents.pymupdf_parser import parse_pdf_pages
+from business.prompts import get_prompt
+from business.review.citations import Reflection, cite_well
+from business.review.definitions import definitions_for
+from business.review.merge_risks import merged_advice, parts_for_summary
+from business.review.reading import look_again, with_second_look
+from business.review.sentences import ask_for_risks
+from data.clients.llm.interface import LLMInterface
+from evaluation.common.retry import as_the_product_retries
+from shared.config import get_setting
+from shared.enums.PromptName import PromptName
+from shared.exceptions.llm import LLMResponseError
+from shared.logger import get_logger
+from shared.schemas.key_risk import KeyRisk
+from shared.schemas.legal_advice import LegalAdvice
+from shared.schemas.page_batch import PageBatch
 
 logger = get_logger(__name__)
 
@@ -49,11 +54,21 @@ class ReviewResult:
     batch_markdown: list[str] = field(default_factory=list)
     raw_replies: list[dict] = field(default_factory=list)
     error: str = ""
+    # replies that could not be used and were asked for again
+    retries: int = 0
+    # how many of the risks were there before the second look
+    first_pass_risks: int = 0
+    # what the citation agent did, and what it said it had done wrong
+    citations: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
             "document": self.document,
             "error": self.error,
+            "retries": self.retries,
+            "first_pass_risks": self.first_pass_risks,
+            "citations": self.citations,
+            "malformed_risks": self.advice.malformed_risks,
             "summary": self.advice.summary,
             "needs_human": self.advice.needs_human,
             "question": self.advice.question,
@@ -92,46 +107,46 @@ def paginate(text: str, page_characters: int) -> list[str]:
     return pages or [text]
 
 
-async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_count: int) -> tuple[LegalAdvice, dict]:
-    """One batch, as activities/analyze_batch.py does it."""
-    raw = await llm.complete_json(
-        get_prompt(PromptName.LEGAL_ADVICE),
+def _advice(raw: dict) -> LegalAdvice:
+    """A reply as advice; an unusable one is the model's error, as the activities treat it."""
+    try:
+        return LegalAdvice.from_model(raw)
+    except ValueError as exc:
+        raise LLMResponseError(f"unusable advice: {exc}") from exc
+
+
+async def _analyze(
+    llm: LLMInterface, document: str, batch: PageBatch, batch_count: int, whole: str, reflection: Reflection
+) -> tuple[LegalAdvice, dict]:
+    """One batch, as business/activities/analyze_batch.py does it."""
+    raw = await ask_for_risks(
+        llm,
+        get_prompt(PromptName.LEGAL_ADVICE, get_setting().legal_prompt_version),
+        batch.markdown,
         pdf_key=document,
         batch_label=batch.label,
         batch_number=batch.index + 1,
         batch_count=batch_count,
-        markdown=batch.markdown,
+        definitions=definitions_for(batch.markdown, whole) or "none",
     )
-    advice = LegalAdvice.from_model(raw)
-    advice.key_risks = verify_risks(advice.key_risks, batch.markdown)
+    advice = _advice(raw)
+    advice.key_risks, done = await cite_well(llm, document, batch.markdown, advice.key_risks)
+    reflection.add(done)
 
     return advice, raw
 
 
 async def _merge(llm: LLMInterface, document: str, parts: list[LegalAdvice]) -> tuple[LegalAdvice, dict | None]:
-    """The merge, as activities/merge_advice.py does it — skipped for a single batch."""
+    """The merge, as business/activities/merge_advice.py does it — skipped for a single batch."""
     if len(parts) == 1:
         return parts[0], None
 
-    # the prompt is fed the same JSON rendering the activity feeds it
-    rendered = "\n\n".join(
-        json.dumps(
-            {
-                "summary": part.summary,
-                "key_risks": [risk.to_prompt_dict() for risk in part.key_risks],
-                "needs_human": part.needs_human,
-                "question": part.question,
-            },
-            indent=2,
-        )
-        for part in parts
-    )
+    raw = await llm.complete_json(get_prompt(PromptName.MERGE_ADVICE), pdf_key=document, parts=parts_for_summary(parts))
 
-    raw = await llm.complete_json(get_prompt(PromptName.MERGE_ADVICE), pdf_key=document, parts=rendered)
-    advice = LegalAdvice.from_model(raw)
-    advice.key_risks = carry_verification(advice.key_risks, [risk for part in parts for risk in part.key_risks])
-
-    return advice, raw
+    try:
+        return merged_advice(raw, parts), raw
+    except ValueError as exc:
+        raise LLMResponseError(f"unusable merge: {exc}") from exc
 
 
 async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages_per_batch: int) -> ReviewResult:
@@ -145,9 +160,19 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
     scoring 22.
     """
     batches = split_pages_into_batches(pages, pages_per_batch)
+    whole = "\n\n".join(batch.markdown for batch in batches)
+    reflection = Reflection()
 
     try:
-        outcomes = await asyncio.gather(*(_analyze(llm, document, batch, len(batches)) for batch in batches))
+        tried = await asyncio.gather(
+            *(
+                as_the_product_retries(
+                    lambda batch=batch: _analyze(llm, document, batch, len(batches), whole, reflection),
+                    f"{document} {batch.label}",
+                )
+                for batch in batches
+            )
+        )
     except Exception as exc:
         logger.warning("%s: review failed during analysis (%s)", document, exc)
         return ReviewResult(
@@ -158,11 +183,14 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
             error=f"{type(exc).__name__}: {exc}",
         )
 
+    outcomes = [outcome for outcome, _ in tried]
+    retries = sum(failed for _, failed in tried)
     parts = [advice for advice, _ in outcomes]
     replies = [raw for _, raw in outcomes]
 
     try:
-        advice, merge_reply = await _merge(llm, document, parts)
+        (advice, merge_reply), failed = await as_the_product_retries(lambda: _merge(llm, document, parts), f"{document} merge")
+        retries += failed
     except Exception as exc:
         logger.warning("%s: review failed during merge (%s)", document, exc)
         return ReviewResult(
@@ -177,12 +205,23 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
     if merge_reply is not None:
         replies.append(merge_reply)
 
+    first_pass = len(advice.key_risks)
+    if get_setting().legal_second_look:
+        look = await look_again(llm, document, whole, advice.key_risks)
+        advice = with_second_look(advice, look)
+        replies.extend(look.replies)
+        retries += look.failed
+        reflection.add(look.reflection)
+
     return ReviewResult(
         document=document,
         advice=advice,
         pages=pages,
         batch_markdown=[batch.markdown for batch in batches],
         raw_replies=replies,
+        retries=retries,
+        first_pass_risks=first_pass,
+        citations=asdict(reflection),
     )
 
 
@@ -196,7 +235,7 @@ async def review_pdf(llm: LLMInterface, document: str, path, pages_per_batch: in
     Reviews a PDF through the real parser.
 
     parse_pdf_pages holds a lock and is CPU-bound, so it goes to a thread, which
-    is also how activities/parse_pdf.py calls it.
+    is also how business/activities/parse_pdf.py calls it.
     """
     pages = await asyncio.to_thread(parse_pdf_pages, path)
 
@@ -235,4 +274,5 @@ def result_from_dict(record: dict) -> ReviewResult:
         advice=advice,
         raw_replies=record.get("raw_replies") or [],
         error=record.get("error", ""),
+        retries=int(record.get("retries") or 0),
     )

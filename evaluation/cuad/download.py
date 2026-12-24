@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 
 from evaluation.config import DATA_DIR
-from utils.logger import get_logger
+from shared.logger import get_logger
 
 logger = get_logger(__name__)
 

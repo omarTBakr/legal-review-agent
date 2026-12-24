@@ -1,6 +1,6 @@
 """Settings the evaluation needs and the service does not.
 
-A separate BaseSettings rather than fields on utils.config.Settings: the
+A separate BaseSettings rather than fields on shared.config.Settings: the
 service should not have to know that an evaluation exists, and a missing
 EVAL_JUDGE_MODEL must not be able to break a deployment. Everything is prefixed
 EVAL_ and read from the same .env.
@@ -61,6 +61,8 @@ class EvalSettings(BaseSettings):
     escalate_above: float = Field(0.3, description="Judge total_score over this escalates; under it the miss is plain")
 
     request_concurrency: int = Field(4, description="Model calls in flight at once across the whole run")
+
+    requests_per_minute: int = Field(0, description="Most requests a minute to a hosted model; 0 sets no limit")
 
     model_config = SettingsConfigDict(
         env_prefix="EVAL_",

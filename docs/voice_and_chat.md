@@ -1,36 +1,72 @@
 # Asking questions, by voice
 
-A finished review in a project has a chat panel: ask what the liability cap is,
-whether there is a non-compete, what to negotiate first. The answer comes from
-the stored advice plus the pages of the documents that match the question, and
-cites the page it used.
+A finished review in a project has a chat panel: can we get out early, which
+contracts renew by themselves, what to negotiate first. The model looks things
+up in the project's contracts, answers, and cites the pages it used.
 
 ```mermaid
 flowchart LR
-    reviewer([Reviewer]) -->|"speaks"| ui["Browser UI"]
-    ui -->|"16 kHz mono WAV"| api["FastAPI API"]
-    api -->|"POST /transcribe"| voice["Voice service<br/>:8100"]
-    voice -->|"text"| api
-    api -->|"advice + matching pages"| llm["OpenRouter"]
-    llm -->|"answer"| api
-    api -->|"POST /speak"| voice
-    voice -->|"WAV"| api
-    api -->|"answer + audio"| ui
+    reviewer([Reviewer]) -->|"asks"| api["FastAPI API"]
+    api -->|"question + tools"| llm["Language model"]
+    llm -->|"up to 4 rounds of lookups"| tools["Five read-only tools"]
+    tools --> search["Search: meaning + words<br/>(pgvector)"]
+    tools --> bucket["Pages, risks, rounds<br/>(bucket)"]
+    tools --> playbook["Playbook"]
+    tools -->|"what was found"| llm
+    llm -->|"answer with pages"| check["Pages checked against<br/>what was read"]
+    check --> reviewer
 ```
 
-**Which pages.** `utils/retrieval.py` scores every page of every document in
-the review against the question by term overlap and takes the best ones within
-`CHAT_CONTEXT_CHARACTERS`. It rides on the `<!-- page N -->` markers the
-batching already writes, so no index is built, nothing has to be kept in sync
-with the bucket, and you can see why a page was chosen.
+**The tools** (`business/chat/tools.py`), all of which only read:
 
-When nothing matches, the documents themselves are sent instead, from the
-beginning, with the budget shared between them so a long contract cannot crowd
-out the short one beside it — and the model is told that is what it is reading.
-A question worded nothing like the contract ("is this worth signing?") would
-otherwise be answered from the summary alone, which is thinner than the
-document being asked about. A question that *did* match keeps just its pages,
-and the citation stays honest.
+| Tool | What it does |
+|---|---|
+| `search_contracts` | Finds clauses by meaning and by words, in every current contract of the project |
+| `read_page` | One whole page |
+| `list_risks` | The risks the reviews found, by topic, severity or document |
+| `look_up_playbook` | Our example position on a kind of clause (`business/playbook/positions.toml`, not checked by a lawyer) |
+| `compare_rounds` | What changed since the last round of the same contract |
+
+**The limits are in code**, in `business/chat/agent.py`, because a prompt is only a
+request:
+
+- At most 4 rounds of lookups and 5 lookups in each; then the tools are taken
+  away and the model has to answer.
+- The tools are made for one project. Nothing the model writes, and nothing a
+  contract tells it to do, can name another.
+- An answer that looked nothing up is sent back once. In the first trial the
+  model said it had searched every contract and had searched none.
+- A cited page that no tool returned is flagged for checking by hand, and an
+  answer that cites none says so.
+
+**Search** is in `business/search/`, over the clauses kept by `data/database/chunk_store.py`. A document is prepared for it while its
+review runs; one reviewed earlier is prepared the first time somebody searches,
+which takes about a minute for a long contract. With no database or no
+embedding model the clauses are ranked by words alone.
+
+- **By meaning and by words.** The embedding model and BM25 each rank the clauses, and the two orders are merged
+  (`fusion.py`), with meaning counted twice. BM25 runs in Python over the project's clauses, not in Postgres.
+- **What the question names exactly comes first** (`exact.py`): a section number such as "Section 8.2", or words in
+  quotation marks. Neither ranking is any good at those.
+- **A reranker, optional and off by default.** A cross-encoder (`BAAI/bge-reranker-v2-m3`) reads the best 50 clauses of
+  each ranking next to the question, and its order is merged with the one by meaning. If it is down or slow, the search
+  answers without it.
+
+**Why the reranker is off.** On the 460 held-out contracts it finds far more of the names, parties and dates, and
+slightly fewer of the clauses that carry a risk, which are what this chat is asked about:
+
+| Marked passages found in 12,000 characters | Off | On |
+|---|---|---|
+| All 12,633 | 77.5% | 83.5% |
+| The 6,500 in risky categories | **83.5%** | 82.5% |
+| The other 6,133: names, parties, dates, governing law... | 71.1% | **84.5%** |
+
+Turn it on with `RERANKER_ENABLED=true` when the questions are mostly of the second kind. The numbers for each kind of
+clause are in [the evaluation](../evaluation/README.md#the-search).
+
+**A model that cannot call tools** still answers, the way chat used to work:
+`business/search/pages.py` picks the pages of this one review that share the
+question's words, and they go into a single prompt.
 
 The documents' text is stored during the review by `split_pages`, which already
 has it parsed, so the review pays for it once. A document reviewed before this

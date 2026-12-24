@@ -1,7 +1,7 @@
 """Span matching for the suite, and the confusion-matrix counts built on it.
 
-The matching itself lives in `utils/spans.py`, because the product needs it too:
-`utils/compare.py` pairs the risks in two reviews of the same contract with the
+The matching itself lives in `business/review/spans.py`, because the product needs it too:
+`business/review/compare.py` pairs the risks in two reviews of the same contract with the
 same rule this suite uses to pair a quote against a CUAD annotation. Importing
 it rather than keeping a copy is the same discipline as everywhere else here —
 the suite calls the product's parser, prompts and evidence check, so a change to
@@ -14,7 +14,7 @@ a model; the product has no use for them.
 
 from dataclasses import dataclass
 
-from utils.spans import (
+from business.review.spans import (
     JACCARD_THRESHOLD,
     Match,
     MatchResult,

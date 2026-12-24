@@ -11,7 +11,7 @@ from evaluation.layer1_metrics.risk_recall import (
     score_risk_recall,
     severity_curve,
 )
-from schemas.legal_advice import LegalAdvice
+from shared.schemas.legal_advice import LegalAdvice
 
 UNLIMITED = "The Buyer's liability under this Agreement is unlimited."
 

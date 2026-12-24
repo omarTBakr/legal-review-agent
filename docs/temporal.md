@@ -3,37 +3,38 @@
 ## Temporal activities
 
 Every pipeline step is a Temporal activity, one per file. Each is a thin
-wrapper: it takes a dataclass from `schemas/`, performs one side effect, and
-returns a dataclass. The real work stays in `utils/`, `parsers/`, `interfaces/`
-and `prompts/` so it stays testable without a Temporal server.
+wrapper: it takes a dataclass from `shared/schemas/`, performs one side effect, and
+returns a dataclass. The real work stays in `business/documents/`, `business/review/`
+and the data tier, so it stays testable without a Temporal server.
 
 The PDF pipeline:
 
 | Activity | Schema | Does |
 | --- | --- | --- |
-| `activities/upload_pdf.py` | `schemas/upload_pdf.py` | Local PDF into `S3_PDF_BUCKET` |
-| `activities/download_pdf.py` | `schemas/download_pdf.py` | `S3_PDF_BUCKET` into `TEMP_PDF_FOLDER` |
-| `activities/parse_pdf.py` | `schemas/parse_pdf.py` | PDF into Markdown |
-| `activities/upload_md.py` | `schemas/upload_md.py` | Markdown into `S3_PARSED_MDS` |
-| `activities/download_md.py` | `schemas/download_md.py` | `S3_PARSED_MDS` into `TEMP_MD_FOLDER` |
+| `business/activities/upload_pdf.py` | `shared/schemas/upload_pdf.py` | Local PDF into `S3_PDF_BUCKET` |
+| `business/activities/download_pdf.py` | `shared/schemas/download_pdf.py` | `S3_PDF_BUCKET` into `TEMP_PDF_FOLDER` |
+| `business/activities/parse_pdf.py` | `shared/schemas/parse_pdf.py` | PDF into Markdown |
+| `business/activities/upload_md.py` | `shared/schemas/upload_md.py` | Markdown into `S3_PARSED_MDS` |
+| `business/activities/download_md.py` | `shared/schemas/download_md.py` | `S3_PARSED_MDS` into `TEMP_MD_FOLDER` |
 
 The legal review, which reuses `download_pdf`:
 
 | Activity | Schema | Does |
 | --- | --- | --- |
-| `activities/split_pages.py` | `schemas/split_pages.py` | Local PDF into batches of pages |
-| `activities/analyze_batch.py` | `schemas/analyze_batch.py` | One batch through the model into validated advice |
-| `activities/merge_advice.py` | `schemas/merge_advice.py` | Per-batch advice into one review |
-| `activities/human_followup.py` | `schemas/human_followup.py` | Advice revised with a human's answer |
-| `activities/upload_advice.py` | `schemas/upload_advice.py` | Advice JSON into `S3_LEGAL_ADVICE` |
-| `activities/send_report.py` | `schemas/send_report.py` | The finished review into an email |
+| `business/activities/split_pages.py` | `shared/schemas/split_pages.py` | Local PDF into batches of pages |
+| `business/activities/analyze_batch.py` | `shared/schemas/analyze_batch.py` | One batch through the model into validated advice |
+| `business/activities/merge_advice.py` | `shared/schemas/merge_advice.py` | Per-batch advice into one review |
+| `business/activities/second_look.py` | `shared/schemas/second_look.py` | The unquoted clauses read again, and missing facts |
+| `business/activities/human_followup.py` | `shared/schemas/human_followup.py` | Advice revised with a human's answer |
+| `business/activities/upload_advice.py` | `shared/schemas/upload_advice.py` | Advice JSON into `S3_LEGAL_ADVICE` |
+| `business/activities/send_report.py` | `shared/schemas/send_report.py` | The finished review into an email |
 
-`activities.PDF_ACTIVITIES` and `activities.LEGAL_ACTIVITIES` are the two lists
+`PDF_ACTIVITIES` and `LEGAL_ACTIVITIES` in `business/activities` are the two lists
 to hand a `Worker(activities=...)`, and `ALL_ACTIVITIES` is both.
 
 The schema folder is called `schemas/` rather than `dataclasses/` on purpose: a
-top-level package named `dataclasses` shadows the standard library module and
-breaks pydantic, temporalio and fastapi on import.
+top-level package named `dataclasses` would shadow the standard library module and
+break pydantic, temporalio and fastapi on import.
 
 ### Logging
 
@@ -47,12 +48,12 @@ INFO  temporalio.activity: uploading pdf /tmp/report.pdf -> temporalpdfs/report-
 ```
 
 Each activity logs before the step, after it succeeds, and logs the exception
-before re-raising on failure. Call `utils.logger.setup_logging()` from an
+before re-raising on failure. Call `shared.logger.setup_logging()` from an
 entrypoint to configure the root logger from `LOG_LEVEL`.
 
 ### The workflow
 
-`workflows/workflow_process_pdf.py` defines `ProcessPdfWorkflow`, which chains
+`business/workflows/workflow_process_pdf.py` defines `ProcessPdfWorkflow`, which chains
 `download_pdf`, `parse_pdf`, `upload_md` and `download_md`. Activity modules are
 imported under `workflow.unsafe.imports_passed_through()` so the workflow
 sandbox does not re-execute them.
@@ -61,21 +62,21 @@ sandbox does not re-execute them.
 API uploads the document itself, before the workflow starts. It is there for
 flows that begin from a file already on a worker.
 
-`workers/process_pdf_worker/process_pdf_worker.py` is the worker for this
+`business/workers/process_pdf_worker/process_pdf_worker.py` is the worker for this
 pipeline. It registers `ALL_WORKFLOWS` and `ALL_ACTIVITIES` and polls
 `TEMPORAL_TASK_QUEUE`, which defaults to `process_pdf_queue`.
 
-`workflows/workflow_legal_review.py` defines `LegalReviewWorkflow`, described
+`business/workflows/workflow_legal_review.py` defines `LegalReviewWorkflow`, described
 under [Legal review](how_it_works.md#legal-review). Besides its run method it has a
 `human_response` signal and three queries, `pending_questions`, `progress` and
 `finished_documents`, which are how `GET /legal/{task_id}` reads a review that
-is still running. `workers/legal_advice_worker/legal_advice_worker.py` serves
+is still running. `business/workers/legal_advice_worker/legal_advice_worker.py` serves
 it: it registers `LEGAL_WORKFLOWS` and `LEGAL_ACTIVITIES` and polls
 `LEGAL_TASK_QUEUE` (default `legal_advice_queue`), so model calls never compete
 with the PDF pipeline for a worker. Run it with
-`uv run python -m workers.legal_advice_worker`.
+`uv run python -m business.workers.legal_advice_worker`.
 
-It is built by `utils/create_worker.py`, a small factory that connects a client
+It is built by `business/workers/create_worker.py`, a small factory that connects a client
 and applies the configured task queue when none is passed:
 
 ```python
@@ -90,7 +91,7 @@ tests point a worker at a throwaway queue.
 
 `worker.py` at the project root is only an entrypoint; it exists so that
 `uv run worker.py` puts the project directory on `sys.path`. Running the module
-directly also works: `uv run python -m workers.process_pdf_worker`.
+directly also works: `uv run python -m business.workers.process_pdf_worker`.
 
 ### One directory per worker
 
@@ -98,16 +99,16 @@ Each worker is self-contained, so a new one is a new directory rather than an
 edit to a shared file:
 
 ```
-workers/process_pdf_worker/
+business/workers/process_pdf_worker/
     __init__.py                re-exports create_/run_process_pdf_worker
-    __main__.py                so `python -m workers.process_pdf_worker` runs it
+    __main__.py                so `python -m business.workers.process_pdf_worker` runs it
     process_pdf_worker.py      the worker itself
     Docker/Dockerfile          runs it as a standalone container
     Docker/docker-compose.yml  same, with a persistent volume
 
-workers/legal_advice_worker/
+business/workers/legal_advice_worker/
     __init__.py                re-exports create_/run_legal_advice_worker
-    __main__.py                so `python -m workers.legal_advice_worker` runs it
+    __main__.py                so `python -m business.workers.legal_advice_worker` runs it
     legal_advice_worker.py     the worker itself
     Docker/Dockerfile          runs it as a standalone container
     Docker/docker-compose.yml  same, with a persistent volume
@@ -116,11 +117,11 @@ workers/legal_advice_worker/
 ### Running a worker in Docker
 
 The build context is the **project root**, not the Docker directory, because
-the worker imports `activities/`, `workflows/`, `utils/` and friends:
+the image needs `business/`, `data/` and `shared/`. It leaves `presentation/` out:
 
 ```bash
-docker build -f workers/process_pdf_worker/Docker/Dockerfile -t legal-review-agent-process-pdf-worker .
-docker build -f workers/legal_advice_worker/Docker/Dockerfile -t legal-review-agent-legal-advice-worker .
+docker build -f business/workers/process_pdf_worker/Docker/Dockerfile -t legal-review-agent-process-pdf-worker .
+docker build -f business/workers/legal_advice_worker/Docker/Dockerfile -t legal-review-agent-legal-advice-worker .
 ```
 
 Each image is only a worker: it polls its task queue (`TEMPORAL_TASK_QUEUE` or
@@ -153,15 +154,15 @@ Without a volume those files die with the container, so the compose file mounts
 a named volume:
 
 ```bash
-docker compose -f workers/process_pdf_worker/Docker/docker-compose.yml up -d --build
-docker compose -f workers/process_pdf_worker/Docker/docker-compose.yml logs -f
-docker compose -f workers/process_pdf_worker/Docker/docker-compose.yml down
+docker compose -f business/workers/process_pdf_worker/Docker/docker-compose.yml up -d --build
+docker compose -f business/workers/process_pdf_worker/Docker/docker-compose.yml logs -f
+docker compose -f business/workers/process_pdf_worker/Docker/docker-compose.yml down
 ```
 
 The legal review worker's compose file works the same way:
 
 ```bash
-docker compose -f workers/legal_advice_worker/Docker/docker-compose.yml up -d --build
+docker compose -f business/workers/legal_advice_worker/Docker/docker-compose.yml up -d --build
 ```
 
 The volumes are `aiagent_assets` for the PDF worker and
@@ -197,26 +198,26 @@ The compose service sets `restart: unless-stopped`, so a crashed worker comes
 back on its own. An explicit `docker stop` or `docker kill` is treated as
 deliberate and is not undone.
 
-Retry policies live under `enums/RetryPolicy/`, one per file:
+Retry policies live under `shared/enums/RetryPolicy/`, one per file:
 
 ```
-enums/RetryPolicy/StorageRetryPolicy.py   3 attempts, 1s backoff, 30s cap
-enums/RetryPolicy/ParsingRetryPolicy.py   2 attempts, 5s backoff, 1m cap
-enums/RetryPolicy/StrictRetryPolicy.py    1 attempt, no retry
-enums/RetryPolicy/LLMRetryPolicy.py       3 attempts, 10s backoff, 2m cap (model calls)
-enums/RetryPolicy/RetryProfile.py         the enum + get_retry_policy()
+shared/enums/RetryPolicy/StorageRetryPolicy.py   3 attempts, 1s backoff, 30s cap
+shared/enums/RetryPolicy/ParsingRetryPolicy.py   2 attempts, 5s backoff, 1m cap
+shared/enums/RetryPolicy/StrictRetryPolicy.py    1 attempt, no retry
+shared/enums/RetryPolicy/LLMRetryPolicy.py       3 attempts, 10s backoff, 2m cap (model calls)
+shared/enums/RetryPolicy/RetryProfile.py         the enum + get_retry_policy()
 ```
 
 They are re-exported from both packages, so either import works:
 
 ```python
-from enums import StorageRetryPolicy
-from enums.RetryPolicy.StorageRetryPolicy import StorageRetryPolicy
+from shared.enums import StorageRetryPolicy
+from shared.enums.RetryPolicy.StorageRetryPolicy import StorageRetryPolicy
 ```
 
 
 ```python
-from enums.RetryPolicy import StorageRetryPolicy, ParsingRetryPolicy, StrictRetryPolicy
+from shared.enums.RetryPolicy import StorageRetryPolicy, ParsingRetryPolicy, StrictRetryPolicy
 
 execute_activity(..., retry_policy=StorageRetryPolicy())
 ```

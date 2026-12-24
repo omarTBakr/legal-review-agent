@@ -1,0 +1,52 @@
+@startuml
+!include ../_style.iuml
+title Whole system — who uses it for what
+left to right direction
+
+actor Lawyer
+actor Script
+actor Operator
+actor Developer
+
+rectangle "Legal Review Agent" {
+  usecase "Sign in" as SignIn
+  usecase "Review contracts" as Review
+  usecase "Answer the reviewer's\nquestion" as Respond
+  usecase "Manage projects" as Projects
+  usecase "Read the risk register" as Register
+  usecase "Compare two rounds" as Compare
+  usecase "Ask about the contracts" as Ask
+  usecase "Speak and listen" as Voice
+  usecase "Turn a PDF into Markdown" as Markdown
+  usecase "Run API and workers" as Run
+  usecase "Follow model calls" as Trace
+  usecase "Measure the review" as Measure
+}
+
+actor "Language model" as LLM <<service>>
+actor "Voice service" as VS <<service>>
+actor "Mail server" as Mail <<service>>
+actor "Langfuse" as LF <<service>>
+
+Lawyer --> SignIn
+Lawyer --> Review
+Lawyer --> Respond
+Lawyer --> Projects
+Lawyer --> Register
+Lawyer --> Compare
+Lawyer --> Ask
+Lawyer --> Voice
+Script --> Markdown
+Script --> Review
+Operator --> Run
+Operator --> Trace
+Developer --> Measure
+
+Review --> LLM
+Review --> Mail
+Respond --> LLM
+Ask --> LLM
+Voice --> VS
+Measure --> LLM
+Trace --> LF
+@enduml

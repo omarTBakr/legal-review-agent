@@ -8,10 +8,10 @@ tests need and these do not.
 import pytest
 
 import evaluation.config
-import utils.config
-from enums.RiskSeverity import RiskSeverity
+import shared.config
 from evaluation.cuad.loader import Clause, Contract, RiskCategories
-from schemas.key_risk import KeyRisk
+from shared.enums.RiskSeverity import RiskSeverity
+from shared.schemas.key_risk import KeyRisk
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +30,7 @@ def settings(tmp_path, monkeypatch):
         # pinned, not inherited: without it the suite reads whatever provider
         # the developer's .env happens to name, and passes or fails accordingly
         "LLM_PROVIDER": "openrouter",
+        "LANGFUSE_ENABLED": "false",
         "OPENROUTER_API_KEY": "test-llm-key",
         "OPENROUTER_MODEL": "test/reviewer",
         "OLLAMA_MODEL": "test/local",
@@ -43,10 +44,10 @@ def settings(tmp_path, monkeypatch):
     for key, value in env.items():
         monkeypatch.setenv(key, value)
 
-    monkeypatch.setattr(utils.config, "_settings_instance", None)
+    monkeypatch.setattr(shared.config, "_settings_instance", None)
     monkeypatch.setattr(evaluation.config, "_instance", None)
 
-    return utils.config.get_setting()
+    return shared.config.get_setting()
 
 
 def risk(description: str, severity: str = "high", quote: str = "", **extra) -> KeyRisk:

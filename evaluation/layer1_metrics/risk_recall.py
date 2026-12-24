@@ -1,6 +1,6 @@
 """Layer 1b: the product metric — did the review surface the risky clauses?
 
-The review runs as it runs in production: parse, batch, prompts/legal_advice.py,
+The review runs as it runs in production: parse, batch, business/prompts,
 merge, verify_risks. Then, of the CUAD spans in the risky categories, count how
 many some risk's quote covers at Jaccard >= 0.5.
 
@@ -32,11 +32,11 @@ trust.
 
 from dataclasses import dataclass, field
 
-from enums.RiskSeverity import RiskSeverity
 from evaluation.common.pipeline import ReviewResult
 from evaluation.common.spans import JACCARD_THRESHOLD, covers_any, jaccard
 from evaluation.cuad.loader import Contract, RiskCategories
-from schemas.key_risk import KeyRisk
+from shared.enums.RiskSeverity import RiskSeverity
+from shared.schemas.key_risk import KeyRisk
 
 # worst first: the order the operating points are added in
 SEVERITY_ORDER = (RiskSeverity.CRITICAL, RiskSeverity.HIGH, RiskSeverity.MEDIUM, RiskSeverity.LOW)
@@ -211,6 +211,9 @@ class RiskRecallScore:
 
     gold_spans: int = 0
     covered_spans: int = 0
+    # covered_spans credits a risk with one span only. Lawyers often mark one
+    # clause under two categories; this counts every span some quote matches
+    quoted_spans: int = 0
     risks_reported: int = 0
     unverified_coverage: int = 0
     per_category: dict[str, dict] = field(default_factory=dict)
@@ -239,6 +242,8 @@ class RiskRecallScore:
             "covered_spans": self.covered_spans,
             "recall": round(self.recall, 4),
             "miss_rate": round(self.miss_rate, 4),
+            "quoted_spans": self.quoted_spans,
+            "recall_any_quote": round(self.quoted_spans / self.gold_spans, 4) if self.gold_spans else 0.0,
             "risks_reported": self.risks_reported,
             "unverified_coverage": self.unverified_coverage,
             "aupr_by_severity": self.aupr_by_severity,
@@ -283,6 +288,9 @@ def score_risk_recall(
         records = build_records(review, spans, threshold)
         all_records.extend(records)
         score.risks_reported += len(records)
+
+        quotes = [record.quote for record in records]
+        score.quoted_spans += sum(any(jaccard(quote, span.text) >= threshold for quote in quotes) for span in spans)
 
         covered = _covered_keys(records)
         score.covered_spans += len(covered)

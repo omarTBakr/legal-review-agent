@@ -10,6 +10,23 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # the search tests run against a real pgvector, not a stand-in
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: legal
+          POSTGRES_PASSWORD: legal
+          POSTGRES_DB: legal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U legal"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://legal:legal@localhost:5432/legal
     steps:
       - uses: actions/checkout@v4
 
