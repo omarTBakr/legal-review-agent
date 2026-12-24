@@ -9,7 +9,7 @@ file a revised draft as round two and see what changed.
 
 The GIF is silent. [The video](https://omartbakr.github.io/demos/legal-review-agent.mp4) (also in [`images/`](../images/walkthrough.mp4)) is the same recording **with sound**: the spoken answer to the model's question, the spoken chat question, and the agent reading its answer aloud, with each word highlighted as it is said.
 
-It was recorded before the severity bar and the light/dark button were added.
+It was recorded on an earlier version, before the severity bar, the light/dark button, user accounts and the chat across all contracts. The only edit since is the logo: the current icon replaces the old one in the opening and the top bar.
 
 Nothing here is staged: it is a recording of a real review through the browser
 UI (in its dark theme), run by `LegalReviewWorkflow` on a real Temporal server,
