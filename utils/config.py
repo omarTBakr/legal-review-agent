@@ -55,6 +55,15 @@ class Settings(BaseSettings):
     # contracts were lost that way before this existed.
     ollama_timeout_seconds: float = Field(900, description="Per-call timeout for a local model")
 
+    # clauses and their vectors; docker-compose.yml starts one that matches this
+    database_url: str = Field("postgresql+psycopg://legal:legal@localhost:5434/legal", description="PostgreSQL with pgvector")
+
+    # searching the contracts by meaning: a local model, so nothing leaves the machine
+    embedding_model: str = Field("qwen3-embedding:8b", description="Ollama model that embeds clauses")
+    embedding_dimensions: int = Field(1024, description="Shorten vectors to this many numbers; 0 keeps the model's own")
+    embedding_batch_size: int = Field(32, description="Clauses embedded per request")
+    embedding_timeout_seconds: float = Field(120, description="Timeout for one embedding request")
+
     # tracing with Langfuse, off unless enabled
     langfuse_enabled: bool = Field(False, description="Send traces of the model calls to Langfuse")
     langfuse_host: str = Field("http://localhost:3000", description="Where Langfuse runs")

@@ -111,3 +111,18 @@ def stratified_sample(contracts: list[Contract], limit: int, seed: int, categori
     titles = {contract.title for contract in chosen}
 
     return [contract for contract in contracts if contract.title in titles]
+
+
+# contracts prompts and settings may be tuned on; every other one is held out
+TUNING_SIZE = 50
+TUNING_SEED = 20261224
+
+
+def tuning_titles(contracts: list[Contract], categories: RiskCategories) -> frozenset[str]:
+    """
+    The titles that may be looked at while something is being chosen.
+
+    Fixed in code rather than in a setting: a split that can be changed after
+    seeing a result is not a held-out set.
+    """
+    return frozenset(contract.title for contract in stratified_sample(contracts, TUNING_SIZE, TUNING_SEED, categories))
