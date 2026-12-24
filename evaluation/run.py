@@ -203,7 +203,9 @@ def split_scores(contracts: list[Contract], reviews: list[ReviewResult], categor
                 "contracts": len(pairs),
                 "gold_spans": score.gold_spans,
                 "covered_spans": score.covered_spans,
-                "recall": round(score.covered_spans / score.gold_spans, 4) if score.gold_spans else 0.0,
+                "recall": round(score.recall, 4),
+                "recall_any_quote": round(score.quoted_spans / score.gold_spans, 4) if score.gold_spans else 0.0,
+                "risks_per_contract": round(score.risks_reported / len(pairs), 1),
             }
 
     return scores
@@ -337,13 +339,14 @@ def check_same_run(results_dir: Path, settings) -> None:
     Half a run by one model and half by another gives one score that belongs to
     neither, and nothing in the files would show it.
     """
-    prompts = "".join(get_prompt(name).system for name in (PromptName.LEGAL_ADVICE, PromptName.MERGE_ADVICE))
+    review, merge = get_prompt(PromptName.LEGAL_ADVICE, settings.legal_prompt_version), get_prompt(PromptName.MERGE_ADVICE)
     now = {
         "reviewer": [settings.llm_provider, reviewer_model(settings)],
         "temperature": settings.llm_temperature,
         "thinking": {"nvidia": settings.nvidia_think, "ollama": settings.ollama_think}.get(settings.llm_provider),
         "pages_per_batch": settings.legal_pages_per_batch,
-        "prompts": hashlib.sha256(prompts.encode()).hexdigest()[:16],
+        "prompts": hashlib.sha256((review.system + merge.system).encode()).hexdigest()[:16],
+        "prompt_versions": [review.label, merge.label],
     }
     path = results_dir / "run.json"
 

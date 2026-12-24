@@ -7,6 +7,7 @@ from prompts import get_prompt
 from schemas.analyze_batch import AnalyzeBatchInput, AnalyzeBatchOutput
 from schemas.legal_advice import LegalAdvice
 from utils import tracing
+from utils.config import get_setting
 from utils.evidence import verify_risks
 
 
@@ -24,10 +25,12 @@ async def analyze_batch(payload: AnalyzeBatchInput) -> AnalyzeBatchOutput:
         payload.batch_count,
     )
 
+    prompt = get_prompt(PromptName.LEGAL_ADVICE, get_setting().legal_prompt_version)
+
     try:
-        with tracing.step("analyze_batch", payload.task_id, document=payload.pdf_key, pages=batch.label):
+        with tracing.step("analyze_batch", payload.task_id, document=payload.pdf_key, pages=batch.label, prompt=prompt.label):
             raw = await get_llm().complete_json(
-                get_prompt(PromptName.LEGAL_ADVICE),
+                prompt,
                 pdf_key=payload.pdf_key,
                 batch_label=batch.label,
                 batch_number=batch.index + 1,

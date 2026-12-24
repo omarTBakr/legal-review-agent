@@ -3,8 +3,8 @@
 The workflow's activities each do one model call and one piece of validation;
 what surrounds them is scheduling, retries and S3. This calls the same prompts,
 the same LegalAdvice.from_model, the same verify_risks and the same
-carry_verification, in the same order, without a worker. The scores therefore
-measure the review, and a change to prompts/legal_advice.py moves them.
+merged_advice, in the same order, without a worker. The scores therefore
+measure the review, and a new version of the review prompt moves them.
 
 A step is tried three times, as Temporal tries it, and the failed tries are
 counted in the result. The human follow-up is left out: a batch run has no human.
@@ -15,7 +15,6 @@ exercise; the fixture suite runs the real parser over real PDFs and covers it.
 """
 
 import asyncio
-import json
 from dataclasses import dataclass, field
 
 from enums.PromptName import PromptName
@@ -28,8 +27,10 @@ from schemas.key_risk import KeyRisk
 from schemas.legal_advice import LegalAdvice
 from schemas.page_batch import PageBatch
 from utils.batching import split_pages_into_batches
-from utils.evidence import carry_verification, verify_risks
+from utils.config import get_setting
+from utils.evidence import verify_risks
 from utils.logger import get_logger
+from utils.merge_risks import merged_advice, parts_for_summary
 
 logger = get_logger(__name__)
 
@@ -107,7 +108,7 @@ def _advice(raw: dict) -> LegalAdvice:
 async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_count: int) -> tuple[LegalAdvice, dict]:
     """One batch, as activities/analyze_batch.py does it."""
     raw = await llm.complete_json(
-        get_prompt(PromptName.LEGAL_ADVICE),
+        get_prompt(PromptName.LEGAL_ADVICE, get_setting().legal_prompt_version),
         pdf_key=document,
         batch_label=batch.label,
         batch_number=batch.index + 1,
@@ -125,25 +126,12 @@ async def _merge(llm: LLMInterface, document: str, parts: list[LegalAdvice]) -> 
     if len(parts) == 1:
         return parts[0], None
 
-    # the prompt is fed the same JSON rendering the activity feeds it
-    rendered = "\n\n".join(
-        json.dumps(
-            {
-                "summary": part.summary,
-                "key_risks": [risk.to_prompt_dict() for risk in part.key_risks],
-                "needs_human": part.needs_human,
-                "question": part.question,
-            },
-            indent=2,
-        )
-        for part in parts
-    )
+    raw = await llm.complete_json(get_prompt(PromptName.MERGE_ADVICE), pdf_key=document, parts=parts_for_summary(parts))
 
-    raw = await llm.complete_json(get_prompt(PromptName.MERGE_ADVICE), pdf_key=document, parts=rendered)
-    advice = _advice(raw)
-    advice.key_risks = carry_verification(advice.key_risks, [risk for part in parts for risk in part.key_risks])
-
-    return advice, raw
+    try:
+        return merged_advice(raw, parts), raw
+    except ValueError as exc:
+        raise LLMResponseError(f"unusable merge: {exc}") from exc
 
 
 async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages_per_batch: int) -> ReviewResult:

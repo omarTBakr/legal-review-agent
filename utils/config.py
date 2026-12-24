@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     legal_task_queue: str = Field("legal_advice_queue", description="Task queue for the legal review workflow")
     legal_max_concurrent_pdfs: int = Field(10, description="How many PDFs the workflow processes at once")
     legal_pages_per_batch: int = Field(30, description="Pages per LLM call")
+    legal_prompt_version: int = Field(0, description="Which version of the review prompt to use; 0 is the newest")
     legal_max_pdfs: int = Field(20, description="Most PDFs accepted in one request")
     max_upload_bytes: int = Field(25 * 1024 * 1024, description="Largest single PDF the service accepts")
     max_request_bytes: int = Field(100 * 1024 * 1024, description="Largest total upload in one request")

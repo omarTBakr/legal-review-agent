@@ -1,37 +1,21 @@
-import json
-
 from temporalio import activity
 
 from enums.PromptName import PromptName
 from exceptions.llm import LLMResponseError
 from interfaces import get_llm
 from prompts import get_prompt
-from schemas.legal_advice import LegalAdvice
 from schemas.merge_advice import MergeAdviceInput, MergeAdviceOutput
 from utils import tracing
-from utils.evidence import carry_verification
-
-
-def _as_text(parts: list[LegalAdvice]) -> str:
-    """Renders the per-batch advice for the merge prompt."""
-    return "\n\n".join(
-        json.dumps(
-            {
-                "summary": part.summary,
-                "key_risks": [risk.to_prompt_dict() for risk in part.key_risks],
-                "needs_human": part.needs_human,
-                "question": part.question,
-            },
-            indent=2,
-        )
-        for part in parts
-    )
+from utils.merge_risks import merged_advice, parts_for_summary
 
 
 @activity.defn
 async def merge_advice(payload: MergeAdviceInput) -> MergeAdviceOutput:
     """
     Reduces the per-batch advice for one document to a single answer.
+
+    The risks are put together in code, so none is lost or reworded; the model
+    writes the summary and decides whether an open question still matters.
 
     A document that fitted in one batch needs no model call, so it skips
     straight through rather than paying for a round trip that cannot change
@@ -51,18 +35,15 @@ async def merge_advice(payload: MergeAdviceInput) -> MergeAdviceOutput:
             raw = await get_llm().complete_json(
                 get_prompt(PromptName.MERGE_ADVICE),
                 pdf_key=payload.pdf_key,
-                parts=_as_text(payload.parts),
+                parts=parts_for_summary(payload.parts),
             )
-        advice = LegalAdvice.from_model(raw)
+        advice = merged_advice(raw, payload.parts)
     except ValueError as exc:
         activity.logger.error("[task %s] unusable merge for %s: %s", payload.task_id, payload.pdf_key, exc)
         raise LLMResponseError(f"merged advice for {payload.pdf_key} was unusable: {exc}") from exc
     except Exception:
         activity.logger.exception("[task %s] failed to merge advice for %s", payload.task_id, payload.pdf_key)
         raise
-
-    # the merge never sees the pages, so only quotes it kept intact stay verified
-    advice.key_risks = carry_verification(advice.key_risks, [risk for part in payload.parts for risk in part.key_risks])
 
     activity.logger.info(
         "[task %s] %s merged into %d risk(s)%s",

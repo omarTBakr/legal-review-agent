@@ -380,50 +380,38 @@ VERIFIED = LegalAdvice(
 )
 
 
-async def test_the_merge_prompt_carries_quotes_and_pages(env, llm):
+async def test_no_risk_is_lost_or_reworded_by_the_merge(env, llm):
+    """Code puts the risks together, so whatever the model says about them is ignored."""
     llm.script(PromptName.MERGE_ADVICE, {"summary": "Merged.", "key_risks": []})
+
+    result = await env.run(merge_advice, MergeAdviceInput(task_id="t1", pdf_key="a.pdf", parts=[VERIFIED, ADVICE]))
+
+    assert {risk.quote for risk in result.advice.key_risks} == {
+        "The Supplier's liability is unlimited.",
+        "Clause 1. Unlimited liability.",
+    }
+    assert [risk.quote_verified for risk in result.advice.key_risks if risk.page == 5] == [True]
+
+
+async def test_the_summary_is_written_from_the_risks_without_their_quotes(env, llm):
+    llm.script(PromptName.MERGE_ADVICE, {"summary": "Merged."})
 
     await env.run(merge_advice, MergeAdviceInput(task_id="t1", pdf_key="a.pdf", parts=[VERIFIED, ADVICE]))
 
     parts_text = llm.calls_for(PromptName.MERGE_ADVICE)[0]["variables"]["parts"]
-    assert "The Supplier's liability is unlimited." in parts_text
-    assert '"page": 5' in parts_text
-    assert "quote_verified" not in parts_text
+    assert "high: Unlimited liability" in parts_text
+    assert "The Supplier's liability is unlimited." not in parts_text
 
 
-async def test_a_quote_the_merge_kept_intact_stays_verified(env, llm):
-    llm.script(
-        PromptName.MERGE_ADVICE,
-        {
-            "summary": "Merged.",
-            "key_risks": [
-                {
-                    "description": "kept",
-                    "severity": "high",
-                    "quote": "The Supplier's liability is unlimited.",
-                    "page": 5,
-                    "confidence": 0.9,
-                    "category": "liability",
-                    "recommended_action": "Negotiate a cap.",
-                },
-                {
-                    "description": "rewritten",
-                    "severity": "low",
-                    "quote": "Liability has no cap at all, it seems.",
-                    "page": 5,
-                    "confidence": 0.4,
-                    "category": "liability",
-                    "recommended_action": "Review manually.",
-                },
-            ],
-        },
-    )
+async def test_a_reply_that_stops_after_the_summary_is_asked_for_again(env, llm):
+    """Read as "no risks", it told the client a contract was clean that nobody had checked."""
+    llm.script(PromptName.LEGAL_ADVICE, {"summary": "An endorsement agreement."})
 
-    result = await env.run(merge_advice, MergeAdviceInput(task_id="t1", pdf_key="a.pdf", parts=[VERIFIED, ADVICE]))
-
-    kept, rewritten = result.advice.key_risks
-    assert kept.quote_verified and kept.page == 5
-    assert not rewritten.quote_verified
+    with pytest.raises(LLMResponseError, match="key_risks"):
+        await env.run(
+            analyze_batch,
+            AnalyzeBatchInput(task_id="t1", pdf_key="contract.pdf", batch=BATCH, batch_count=1),
+        )
 
 
 async def test_merging_one_part_skips_the_model(env, llm):
@@ -449,7 +437,7 @@ async def test_the_merge_prompt_receives_every_part(env, llm):
     await env.run(merge_advice, MergeAdviceInput(task_id="t1", pdf_key="a.pdf", parts=[ADVICE, ADVICE]))
 
     parts_text = llm.calls_for(PromptName.MERGE_ADVICE)[0]["variables"]["parts"]
-    assert parts_text.count("Unlimited liability") == 4
+    assert parts_text.count("Unlimited liability") == 2
 
 
 async def test_merging_nothing_is_an_error(env, llm):

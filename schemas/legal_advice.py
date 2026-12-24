@@ -49,7 +49,12 @@ class LegalAdvice:
         if not summary:
             raise ValueError("advice needs a summary")
 
-        risks = raw.get("key_risks") or []
+        # a reply that stops after the summary is an unfinished answer. Read as
+        # "no risks" it told the client a contract was clean that nobody checked
+        if "key_risks" not in raw:
+            raise ValueError("advice needs key_risks, even when it is empty")
+
+        risks = raw["key_risks"] or []
         if not isinstance(risks, list):
             raise ValueError("key_risks must be a list")
 

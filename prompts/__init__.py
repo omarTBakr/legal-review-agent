@@ -7,29 +7,49 @@
 
 Keeping the text here rather than inline in the activities means it can be read
 and edited without touching the code that sends it.
+
+A prompt that changes gets a new file and a higher version. The old ones stay, so
+an old result can be reproduced and two versions can be compared on the same
+contracts: get_prompt(PromptName.LEGAL_ADVICE, version=1).
 """
 
 from enums.PromptName import PromptName
 from prompts.human_followup import PROMPT as HUMAN_FOLLOWUP_PROMPT
-from prompts.legal_advice import PROMPT as LEGAL_ADVICE_PROMPT
-from prompts.merge_advice import PROMPT as MERGE_ADVICE_PROMPT
+from prompts.legal_advice_v1 import PROMPT as LEGAL_ADVICE_V1
+from prompts.legal_advice_v2 import PROMPT as LEGAL_ADVICE_V2
+from prompts.merge_advice_v1 import PROMPT as MERGE_ADVICE_V1
+from prompts.merge_advice_v2 import PROMPT as MERGE_ADVICE_V2
 from prompts.prompt import Prompt
 from prompts.review_chat import PROMPT as REVIEW_CHAT_PROMPT
 
+# oldest first; the last one is what the product uses
 _PROMPTS = {
-    PromptName.LEGAL_ADVICE: LEGAL_ADVICE_PROMPT,
-    PromptName.MERGE_ADVICE: MERGE_ADVICE_PROMPT,
-    PromptName.HUMAN_FOLLOWUP: HUMAN_FOLLOWUP_PROMPT,
-    PromptName.REVIEW_CHAT: REVIEW_CHAT_PROMPT,
+    PromptName.LEGAL_ADVICE: (LEGAL_ADVICE_V1, LEGAL_ADVICE_V2),
+    PromptName.MERGE_ADVICE: (MERGE_ADVICE_V1, MERGE_ADVICE_V2),
+    PromptName.HUMAN_FOLLOWUP: (HUMAN_FOLLOWUP_PROMPT,),
+    PromptName.REVIEW_CHAT: (REVIEW_CHAT_PROMPT,),
 }
 
 
-def get_prompt(name: PromptName) -> Prompt:
-    """Returns the prompt registered under `name`."""
+def prompt_versions(name: PromptName) -> tuple[Prompt, ...]:
+    """Every version of a prompt, oldest first."""
     try:
         return _PROMPTS[name]
     except KeyError as exc:
         raise KeyError(f"no prompt registered for {name}") from exc
 
 
-__all__ = ["Prompt", "get_prompt"]
+def get_prompt(name: PromptName, version: int = 0) -> Prompt:
+    """The prompt registered under `name`: its newest version, or the one asked for."""
+    versions = prompt_versions(name)
+    if not version:
+        return versions[-1]
+
+    for prompt in versions:
+        if prompt.version == version:
+            return prompt
+
+    raise KeyError(f"{name.value} has no version {version}, only {', '.join(str(p.version) for p in versions)}")
+
+
+__all__ = ["Prompt", "get_prompt", "prompt_versions"]

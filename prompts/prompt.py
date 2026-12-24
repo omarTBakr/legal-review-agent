@@ -18,6 +18,13 @@ class Prompt:
     # most replies here are parsed as JSON; a prompt that wants prose says so,
     # and the client stops demanding a JSON object for it
     expects_json: bool = True
+    # raised by adding a file, never by editing one: see docs/prompts.md
+    version: int = 1
+
+    @property
+    def label(self) -> str:
+        """How a trace or a saved result names it: "legal_advice v2"."""
+        return f"{self.name.value} v{self.version}"
 
     def render(self, **variables) -> str:
         """

@@ -80,7 +80,7 @@ provider is the clash it exists to catch.
 
 Nothing here is imported by the service. The suite calls the product's own
 parser, batching, prompts, `LegalAdvice.from_model` and `utils/evidence.py`, so a
-change to `prompts/legal_advice.py` moves the numbers. It is not a second copy of
+new version of the review prompt moves the numbers. It is not a second copy of
 the pipeline that quietly stopped matching.
 
 ## Quick start
@@ -160,7 +160,7 @@ all 41; the overall F1 is only comparable between runs that used the same set.
 
 ### 1b — risk recall, the product metric
 
-The *real* review runs — parse, batch, `prompts/legal_advice.py`, merge,
+The *real* review runs — parse, batch, `prompts/legal_advice_v2.py`, merge,
 `verify_risks` — and then: of the CUAD spans in the risky categories, how many did
 some risk's quote cover at Jaccard ≥ 0.5?
 

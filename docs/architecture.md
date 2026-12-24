@@ -202,8 +202,8 @@ legal-review-agent/
 │   └── voice_factory.py            get_asr(), get_tts()
 ├── prompts/                        one prompt per file, looked up by PromptName
 │   ├── prompt.py                   the Prompt dataclass
-│   ├── legal_advice.py
-│   ├── merge_advice.py
+│   ├── legal_advice_v1.py, _v2.py   the review; the newest version is used, see prompts.md
+│   ├── merge_advice_v1.py, _v2.py
 │   ├── human_followup.py
 │   └── review_chat.py              the only prompt whose reply is prose, not JSON
 ├── schemas/                        one dataclass file per activity and workflow input/output,
@@ -223,6 +223,7 @@ legal-review-agent/
 │   ├── store_upload.py             validate_upload, store_upload, store_uploads
 │   ├── batching.py                 split_pages_into_batches, page markers
 │   ├── evidence.py                 checks each risk's quote against its pages
+│   ├── merge_risks.py              the risks of several batches -> one list
 │   ├── projects.py                 projects as folders in the bucket
 │   ├── advice_store.py             where advice lives, and reading it back
 │   ├── mailer.py                   one email over SMTP

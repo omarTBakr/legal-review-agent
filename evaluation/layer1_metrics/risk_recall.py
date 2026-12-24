@@ -211,6 +211,9 @@ class RiskRecallScore:
 
     gold_spans: int = 0
     covered_spans: int = 0
+    # covered_spans credits a risk with one span only. Lawyers often mark one
+    # clause under two categories; this counts every span some quote matches
+    quoted_spans: int = 0
     risks_reported: int = 0
     unverified_coverage: int = 0
     per_category: dict[str, dict] = field(default_factory=dict)
@@ -239,6 +242,8 @@ class RiskRecallScore:
             "covered_spans": self.covered_spans,
             "recall": round(self.recall, 4),
             "miss_rate": round(self.miss_rate, 4),
+            "quoted_spans": self.quoted_spans,
+            "recall_any_quote": round(self.quoted_spans / self.gold_spans, 4) if self.gold_spans else 0.0,
             "risks_reported": self.risks_reported,
             "unverified_coverage": self.unverified_coverage,
             "aupr_by_severity": self.aupr_by_severity,
@@ -283,6 +288,9 @@ def score_risk_recall(
         records = build_records(review, spans, threshold)
         all_records.extend(records)
         score.risks_reported += len(records)
+
+        quotes = [record.quote for record in records]
+        score.quoted_spans += sum(any(jaccard(quote, span.text) >= threshold for quote in quotes) for span in spans)
 
         covered = _covered_keys(records)
         score.covered_spans += len(covered)

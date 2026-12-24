@@ -1,7 +1,9 @@
+import hashlib
+
 import pytest
 
 from enums.PromptName import PromptName
-from prompts import get_prompt
+from prompts import get_prompt, prompt_versions
 from prompts.prompt import Prompt
 
 ADVICE_VARS = {
@@ -76,3 +78,38 @@ def test_the_followup_prompt_tells_the_model_to_stop_asking():
 def test_an_unregistered_name_raises():
     with pytest.raises(KeyError):
         get_prompt("legal_advice")
+
+
+# --- versions ------------------------------------------------------------
+
+# the text of every version that has been measured or shipped
+LOCKED = {
+    "legal_advice v1": "b0e71ef4b623ec06",
+    "legal_advice v2": "bea608ee66f5a39d",
+    "merge_advice v1": "f60020233510da21",
+    "merge_advice v2": "fd3b23ad5a81cd5a",
+    "human_followup v1": "d09de29f998ec371",
+    "review_chat v1": "e80fca82486ed036",
+}
+
+
+@pytest.mark.parametrize("name", list(PromptName))
+def test_a_version_never_changes_once_it_exists(name):
+    """Results are saved under a version. To change a prompt, add a file and a line here."""
+    for prompt in prompt_versions(name):
+        text = hashlib.sha256((prompt.system + prompt.user_template).encode()).hexdigest()[:16]
+        assert LOCKED.get(prompt.label) == text, f"{prompt.label} was edited: add a new version instead"
+
+
+@pytest.mark.parametrize("name", list(PromptName))
+def test_versions_count_up_and_the_newest_is_the_default(name):
+    versions = prompt_versions(name)
+
+    assert [prompt.version for prompt in versions] == list(range(1, len(versions) + 1))
+    assert get_prompt(name) is versions[-1]
+    assert get_prompt(name, 1) is versions[0]
+
+
+def test_an_unknown_version_is_refused():
+    with pytest.raises(KeyError, match="no version 99"):
+        get_prompt(PromptName.LEGAL_ADVICE, 99)

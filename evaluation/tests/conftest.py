@@ -30,6 +30,7 @@ def settings(tmp_path, monkeypatch):
         # pinned, not inherited: without it the suite reads whatever provider
         # the developer's .env happens to name, and passes or fails accordingly
         "LLM_PROVIDER": "openrouter",
+        "LANGFUSE_ENABLED": "false",
         "OPENROUTER_API_KEY": "test-llm-key",
         "OPENROUTER_MODEL": "test/reviewer",
         "OLLAMA_MODEL": "test/local",

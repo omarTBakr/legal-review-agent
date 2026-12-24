@@ -47,6 +47,8 @@ def settings(tmp_path, monkeypatch):
         "API_HOST": "127.0.0.1",
         "API_PORT": "9999",
         "LLM_PROVIDER": "openrouter",
+        # a developer's own .env may switch it on; a test must not write there
+        "LANGFUSE_ENABLED": "false",
         "OPENROUTER_API_KEY": "test-llm-key",
         "OPENROUTER_MODEL": "test/model",
         "S3_LEGAL_ADVICE": "test-advice",

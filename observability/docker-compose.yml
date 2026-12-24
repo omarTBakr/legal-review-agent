@@ -1,0 +1,129 @@
+# Langfuse on this machine: what every model call read, wrote, cost and took.
+#
+#   uv run python scripts/setup_langfuse.py                  passwords and keys, once
+#   docker compose -f observability/docker-compose.yml up -d      start
+#   docker compose -f observability/docker-compose.yml down       stop; the traces are kept
+#
+# Open http://127.0.0.1:3100. By address and not "localhost": browsers share
+# cookies between ports, so a second Langfuse on localhost would sign you out here.
+
+name: legal-review-langfuse
+
+x-langfuse: &langfuse
+  DATABASE_URL: postgresql://langfuse:${POSTGRES_PASSWORD}@postgres:5432/langfuse
+  SALT: ${SALT}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_PASSWORD}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${REDIS_PASSWORD}
+
+services:
+  web:
+    image: langfuse/langfuse:${LANGFUSE_VERSION}
+    restart: unless-stopped
+    depends_on: &needs
+      postgres: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    environment:
+      <<: *langfuse
+      NEXTAUTH_URL: http://127.0.0.1:${WEB_PORT}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      # the project, its keys and one login exist from the first start
+      LANGFUSE_INIT_ORG_ID: legal-review
+      LANGFUSE_INIT_ORG_NAME: Legal Review Agent
+      LANGFUSE_INIT_PROJECT_ID: legal-review-agent
+      LANGFUSE_INIT_PROJECT_NAME: legal-review-agent
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${PROJECT_PUBLIC_KEY}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${PROJECT_SECRET_KEY}
+      LANGFUSE_INIT_USER_EMAIL: ${LOGIN_EMAIL}
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LOGIN_PASSWORD}
+      AUTH_DISABLE_SIGNUP: "true"
+    ports:
+      - "127.0.0.1:${WEB_PORT}:3000"
+
+  worker:
+    image: langfuse/langfuse-worker:${LANGFUSE_VERSION}
+    restart: unless-stopped
+    depends_on: *needs
+    environment: *langfuse
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: langfuse
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:${CLICKHOUSE_VERSION}
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    # without a ceiling it takes whatever memory the machine has
+    mem_limit: 2g
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["--requirepass", "${REDIS_PASSWORD}", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD}
+    volumes:
+      - minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres:
+  clickhouse:
+  minio:

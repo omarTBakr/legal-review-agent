@@ -9,6 +9,7 @@
 | [setup.md](setup.md) | requirements, environment variables, running, ports, the web app |
 | [api.md](api.md) | every endpoint, errors, task ids, authentication, a full script |
 | [models.md](models.md) | choosing a provider, running on a local model |
+| [prompts.md](prompts.md) | the prompts, their versions and how to change one |
 | [temporal.md](temporal.md) | workflows, activities, workers, Docker |
 | [observability.md](observability.md) | tracing with Langfuse |
 | [tests_and_evaluation.md](tests_and_evaluation.md) | tests, evaluation, code quality |
