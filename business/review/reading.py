@@ -9,9 +9,11 @@ from dataclasses import dataclass, field, replace
 
 from business.prompts import get_prompt
 from business.review.citations import Reflection, cite_well
+from business.review.evidence import verify_risks
 from business.review.merge_risks import merge_risks
 from business.review.missing_facts import missing_attachments, missing_question
 from business.review.second_look import excerpts_to_reread, only_new
+from business.review.sentences import ask_for_risks
 from data.clients.llm.interface import LLMInterface
 from shared.config import get_setting
 from shared.enums.PromptName import PromptName
@@ -53,15 +55,19 @@ async def look_again(llm: LLMInterface, document: str, markdown: str, risks: lis
     async def read(number: int, excerpt: str) -> tuple[LegalAdvice, dict] | None:
         async with gate:
             try:
-                raw = await llm.complete_json(
+                raw = await ask_for_risks(
+                    llm,
                     get_prompt(PromptName.SECOND_LOOK, get_setting().legal_second_look_version),
+                    excerpt,
                     pdf_key=document,
                     part_number=number,
                     part_count=len(excerpts),
-                    markdown=excerpt,
                 )
                 advice = _parsed(raw)
                 advice.key_risks, done = await cite_well(llm, document, excerpt, advice.key_risks)
+                # text is missing between the passages of an excerpt, so a quote can be
+                # in the excerpt and still join two places of the contract
+                advice.key_risks = verify_risks(advice.key_risks, markdown)
             except LLMConfigurationError:
                 raise
             except LLMError as exc:

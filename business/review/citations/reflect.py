@@ -10,7 +10,7 @@ import json
 from dataclasses import dataclass, field, replace
 
 from business.prompts import get_prompt
-from business.review.citations.checks import ADVICE, NOT_FOUND, RESTATES, problems_of, same_passage
+from business.review.citations.checks import ADVICE, better, problem_of, same_passage
 from business.review.evidence import verify_risks
 from data.clients.llm.interface import LLMInterface
 from shared.enums.PromptName import PromptName
@@ -48,10 +48,10 @@ async def reflect(
     try that fails leaves things as they are.
     """
     risks = list(risks)
-    done = Reflection(flagged=sum(bool(problems_of(risk, text)) for risk in risks))
+    done = Reflection(flagged=sum(bool(problem_of(risk.quote, text)) for risk in risks))
 
     for _ in range(tries):
-        wrong = {number: found for number, risk in enumerate(risks, 1) if (found := problems_of(risk, text))}
+        wrong = {number: found for number, risk in enumerate(risks, 1) if (found := problem_of(risk.quote, text))}
         if not wrong:
             break
 
@@ -79,11 +79,11 @@ async def reflect(
             number = _number(correction)
             if number not in wrong:
                 continue
-            better = improved(risks[number - 1], correction, text)
-            if better is None:
+            fixed = improved(risks[number - 1], correction, text)
+            if fixed is None:
                 done.refused += 1
             else:
-                risks[number - 1] = better
+                risks[number - 1] = fixed
                 done.corrected += 1
 
         if done.corrected == before:
@@ -94,34 +94,15 @@ async def reflect(
 
 
 def improved(risk: KeyRisk, correction: dict, text: str) -> KeyRisk | None:
-    """
-    The risk with the parts of a correction that make it better, or None.
-
-    The quote and the description are judged apart, so a good explanation is not
-    lost because the quote beside it was wrong.
-    """
-    best = risk
+    """The risk with the corrected quote, or None when that is no better than the one it has."""
     quote = str(correction.get("quote") or "").strip()
-    description = str(correction.get("description") or "").strip()
+    if not same_passage(quote, risk.quote) or not better(quote, risk.quote, text):
+        return None
 
-    if quote and quote != risk.quote and same_passage(quote, risk.quote):
-        (candidate,) = verify_risks([replace(risk, quote=quote)], text)
-        before, after = (problems_of(item, text) - {RESTATES} for item in (risk, candidate))
-        # found at last counts as better, even when there is still something to tidy
-        if NOT_FOUND not in after and (after < before or NOT_FOUND in before):
-            best = candidate
-
-    if (
-        description
-        and RESTATES in problems_of(risk, text)
-        and RESTATES not in problems_of(replace(best, description=description), text)
-    ):
-        best = replace(best, description=description)
-
-    return best if best is not risk else None
+    return verify_risks([replace(risk, quote=quote)], text)[0]
 
 
-def _as_json(risks: list[KeyRisk], wrong: dict[int, set[str]]) -> str:
+def _as_json(risks: list[KeyRisk], wrong: dict[int, str]) -> str:
     return json.dumps(
         [
             {
@@ -130,7 +111,7 @@ def _as_json(risks: list[KeyRisk], wrong: dict[int, set[str]]) -> str:
                 "description": risks[number - 1].description,
                 "page": risks[number - 1].page,
                 "quote": risks[number - 1].quote,
-                "wrong": [ADVICE[problem] for problem in sorted(found)],
+                "wrong": ADVICE[found],
             }
             for number, found in wrong.items()
         ],

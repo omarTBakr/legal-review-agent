@@ -88,6 +88,12 @@ class OpenAICompatibleLLM(LLMInterface):
             # model honours this. A prompt whose reply is read aloud must not
             # come back wrapped in an object.
             payload["response_format"] = {"type": "json_object"}
+        if prompt.schema:
+            # the provider then lets the model write nothing that breaks the schema
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": prompt.name.value, "strict": True, "schema": prompt.schema},
+            }
 
         return payload
 
@@ -96,18 +102,25 @@ class OpenAICompatibleLLM(LLMInterface):
 
         logger.info("asking %s for %s", self.model, prompt.name.value)
 
-        try:
-            response = await self._http().post("/chat/completions", json=payload)
-        except httpx.TimeoutException as exc:
-            raise LLMTimeoutError(f"{self.model} did not answer within {self._settings.llm_timeout_seconds}s") from exc
-        except httpx.HTTPError as exc:
-            raise LLMError(f"could not reach {self.vendor}: {exc}") from exc
+        response = await self._post(payload)
+        if response.status_code in (400, 422) and prompt.schema:
+            # not every hosted model takes a schema; the reply is checked field by field either way
+            logger.info("%s refused the schema, asking for plain JSON: %s", self.model, response.text[:200])
+            response = await self._post(payload | {"response_format": {"type": "json_object"}})
 
         # OpenRouter reserves credit for every request in flight, so a small
         # balance fails with 402 when many documents run at once
         self._raise_for(response)
 
         return self._content_of(response)
+
+    async def _post(self, payload: dict) -> httpx.Response:
+        try:
+            return await self._http().post("/chat/completions", json=payload)
+        except httpx.TimeoutException as exc:
+            raise LLMTimeoutError(f"{self.model} did not answer within {self._settings.llm_timeout_seconds}s") from exc
+        except httpx.HTTPError as exc:
+            raise LLMError(f"could not reach {self.vendor}: {exc}") from exc
 
     def _content_of(self, response: httpx.Response) -> str:
         """Digs the message text out of the envelope, or says why it could not."""

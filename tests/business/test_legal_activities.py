@@ -198,7 +198,7 @@ async def test_analyze_batch_sends_the_batch_to_the_model(env, llm):
     )
 
     call = llm.calls_for(PromptName.LEGAL_ADVICE)[0]
-    assert call["variables"]["markdown"] == BATCH.markdown
+    assert call["variables"]["markdown"] == f"[1] {BATCH.markdown}"
     assert call["variables"]["batch_label"] == "pages 1-2"
     assert call["variables"]["batch_count"] == 3
 

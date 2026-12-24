@@ -1,0 +1,101 @@
+"""
+Quotes by number: the model points at sentences, and code copies them.
+
+A model asked to copy a passage sometimes rewords it, joins two, or makes one up.
+Asked for sentence numbers it can still point at the wrong sentence, but what is
+shown to the reader is always the contract's own words.
+"""
+
+import re
+from dataclasses import dataclass
+
+from business.documents.batching import PAGE_MARKER_PATTERN
+from data.clients.llm.interface import LLMInterface
+from shared.schemas.prompt import Prompt
+
+# below this a piece is "Inc." or a clause number, and joins what follows it
+MIN_CHARACTERS = 25
+# a range longer than this is the model pointing at a page, not at a clause
+MAX_SENTENCES = 15
+
+# "Autoliv, Inc. (the Company)" is one sentence
+_CUT = re.compile(r"(?<=[.?!:])(?<!\bInc\.)(?<!\bLtd\.)(?<!\bCo\.)(?<!\bCorp\.)(?<!\bNo\.)\s+(?=[A-Z(\[“\"])|\n[ \t]*\n\s*")
+
+
+@dataclass(frozen=True)
+class Numbered:
+    """An excerpt with its sentences numbered from 1, and where each one is."""
+
+    text: str
+    source: str
+    # (page, start, end) of each sentence in `source`
+    sentences: list[tuple[int, int, int]]
+
+    def passage(self, first, last) -> tuple[int, str] | None:
+        """The page and the words of a range of sentences; None when there is no such sentence."""
+        try:
+            first, last = sorted((int(first), int(last)))
+        except (TypeError, ValueError):
+            return None
+        if not 1 <= first <= last <= len(self.sentences):
+            return None
+
+        last = min(last, first + MAX_SENTENCES - 1)
+        page, start, _ = self.sentences[first - 1]
+        words = PAGE_MARKER_PATTERN.sub(" ", self.source[start : self.sentences[last - 1][2]])
+
+        return page, words.strip()
+
+
+def number_sentences(markdown: str) -> Numbered:
+    """Puts "[n] " before every sentence, and leaves the page markers where they are."""
+    sentences: list[tuple[int, int, int]] = []
+    shown: list[str] = []
+    markers = list(PAGE_MARKER_PATTERN.finditer(markdown))
+    # text before the first marker belongs to no page
+    parts = [(0, 0, markers[0].start() if markers else len(markdown))]
+    for position, marker in enumerate(markers, start=1):
+        end = markers[position].start() if position < len(markers) else len(markdown)
+        parts.append((int(marker.group(1)), marker.end(), end))
+
+    for position, (page, start, end) in enumerate(parts):
+        if position:
+            shown.append(markers[position - 1].group(0))
+        for left, right in _spans(markdown, start, end):
+            sentences.append((page, left, right))
+            shown.append(f"[{len(sentences)}] {markdown[left:right]}")
+
+    return Numbered("\n".join(shown), markdown, sentences)
+
+
+def _spans(text: str, start: int, end: int) -> list[tuple[int, int]]:
+    spans = []
+    left = start
+
+    for cut in [*_CUT.finditer(text, start, end), None]:
+        stop = cut.start() if cut else end
+        # a short piece stays open and is joined to the next one
+        if cut and len(text[left:stop].strip()) < MIN_CHARACTERS:
+            continue
+        piece = text[left:stop]
+        if piece.strip():
+            spans.append((left + len(piece) - len(piece.lstrip()), left + len(piece.rstrip())))
+        left = cut.end() if cut else end
+
+    return spans
+
+
+async def ask_for_risks(llm: LLMInterface, prompt: Prompt, markdown: str, **variables) -> dict:
+    """The model's reply about an excerpt, with every risk's quote and page, whichever way the prompt asks for them."""
+    if not prompt.cites_by_number:
+        return await llm.complete_json(prompt, markdown=markdown, **variables)
+
+    numbered = number_sentences(markdown)
+    raw = await llm.complete_json(prompt, markdown=numbered.text, **variables)
+    risks = raw.get("key_risks")
+
+    for risk in risks if isinstance(risks, list) else []:
+        if isinstance(risk, dict) and (found := numbered.passage(risk.get("first_sentence"), risk.get("last_sentence"))):
+            risk["page"], risk["quote"] = found
+
+    return raw

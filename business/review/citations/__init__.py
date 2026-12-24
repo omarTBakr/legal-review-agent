@@ -9,7 +9,7 @@ a hundred thousand calls for the evaluation's 510 contracts.
 
 import asyncio
 
-from business.review.citations.checks import NOT_FOUND, problems_of
+from business.review.citations.checks import NOT_FOUND, problem_of
 from business.review.citations.look_up import look_up
 from business.review.citations.reflect import Reflection, reflect
 from business.review.evidence import verify_risks
@@ -35,7 +35,7 @@ async def cite_well(llm: LLMInterface, document: str, text: str, risks: list[Key
     risks, done = await reflect(llm, document, text, risks, settings.legal_citation_tries)
 
     if settings.legal_citation_look_up:
-        missing = [index for index, risk in enumerate(risks) if NOT_FOUND in problems_of(risk, text)]
+        missing = [index for index, risk in enumerate(risks) if problem_of(risk.quote, text) == NOT_FOUND]
         found = await asyncio.gather(*(look_up(llm, document, text, risks[index]) for index in missing))
         for index, better in zip(missing, found, strict=True):
             if better is not None:

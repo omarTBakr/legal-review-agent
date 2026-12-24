@@ -91,6 +91,11 @@ def find_quote(quote: str, markdown: str) -> int | None:
         if needle in text:
             return number
 
+    # a sentence that runs over a page break is on neither page whole
+    for (number, text), (_, following) in zip(pages, pages[1:], strict=False):
+        if needle in f"{text} {following}":
+            return number
+
     for number, text in pages:
         if _fuzzy_contains(text, needle):
             return number

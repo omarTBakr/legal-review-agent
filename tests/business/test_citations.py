@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from business.review.citations import cite_well
-from business.review.citations.checks import NOT_FOUND, RESTATES, STITCHED, TOO_LONG, problems_of
+from business.review.citations.checks import NOT_FOUND, STITCHED, problem_of
 from business.review.citations.look_up import MAX_STEPS, look_up, run
 from business.review.citations.reflect import reflect
 from data.clients.llm.interface import LLMInterface
@@ -55,7 +55,7 @@ def fixing(number=1, note="I paraphrased", **fields):
 
 
 def test_a_good_citation_has_no_problems():
-    assert problems_of(risk(), PAGE) == set()
+    assert problem_of(ROOF, PAGE) == ""
 
 
 @pytest.mark.parametrize(
@@ -68,17 +68,22 @@ def test_a_good_citation_has_no_problems():
     ],
 )
 def test_a_quote_that_is_not_one_passage(quote, problem):
-    assert problem in problems_of(risk(quote), PAGE)
+    assert problem_of(quote, PAGE) == problem
 
 
-def test_a_long_quote_of_several_sentences():
+def test_a_long_quote_is_left_alone_because_cutting_it_loses_the_rest():
     long = " ".join(f"The tenant shall pay charge number {number} without any delay." for number in range(12))
 
-    assert TOO_LONG in problems_of(risk(long), f"<!-- page 1 -->\n{long}")
+    assert problem_of(long, f"<!-- page 1 -->\n{long}") == ""
 
 
-def test_a_description_that_repeats_the_clause():
-    assert problems_of(risk(description="Tenant shall keep the roof in good repair."), PAGE) == {RESTATES}
+def test_a_description_that_repeats_the_clause_is_left_alone():
+    plain = risk(description="Tenant shall keep the roof in good repair.")
+    llm = Scripted()
+
+    kept, _ = asyncio.run(cite_well(llm, "a.pdf", PAGE, [plain]))
+
+    assert (kept[0].description, llm.asked) == (plain.description, [])
 
 
 # --- reflexion -----------------------------------------------------------
@@ -94,7 +99,7 @@ def test_nothing_wrong_costs_no_call():
 
 
 def test_a_correction_is_checked_and_taken():
-    llm = Scripted([fixing(quote=ROOF, description=WHY)])
+    llm = Scripted([fixing(quote=ROOF)])
 
     (fixed,), done = asyncio.run(reflect(llm, "a.pdf", PAGE, [risk(f"{ROOF} ... {LAW}")], tries=2))
 
@@ -108,11 +113,11 @@ def test_what_it_learned_goes_into_the_next_try():
             {
                 "reflection": "I joined clauses",
                 "corrections": [
-                    {"number": 1, "quote": ROOF, "description": WHY},
-                    {"number": 2, "quote": "Either party may leave at any time whatsoever.", "description": WHY},
+                    {"number": 1, "quote": ROOF},
+                    {"number": 2, "quote": "Either party may leave at any time whatsoever."},
                 ],
             },
-            fixing(2, quote=NOTICE, description=WHY),
+            fixing(2, quote=NOTICE),
         ]
     )
     wrong = [risk(f"{ROOF} ... {LAW}"), risk(f"{NOTICE} ... {LAW}")]
@@ -128,9 +133,9 @@ def test_what_it_learned_goes_into_the_next_try():
 @pytest.mark.parametrize(
     "correction",
     [
-        {"quote": LAW, "description": WHY},  # in the contract, and about something else
-        {"quote": "Tenant shall keep the roof in very fine shape at own expense.", "description": WHY},
-        {"quote": "", "description": ""},
+        {"quote": LAW},  # in the contract, and about something else
+        {"quote": "Tenant shall keep the roof in very fine shape at own expense."},
+        {"quote": ""},
         {},
     ],
 )
@@ -158,7 +163,7 @@ def test_a_useless_reply_loses_no_risk(reply):
 
 def test_it_stops_after_its_last_try():
     # each try fixes one thing and leaves another, so only the limit ends it
-    llm = Scripted([fixing(number, quote=ROOF, description=WHY) for number in (1, 2, 3)])
+    llm = Scripted([fixing(number, quote=ROOF) for number in (1, 2, 3)])
 
     _, done = asyncio.run(reflect(llm, "a.pdf", PAGE, [risk(f"{ROOF} ... {LAW}")] * 3, tries=2))
 

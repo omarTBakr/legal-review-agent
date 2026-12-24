@@ -88,7 +88,7 @@ class OllamaLLM(LLMInterface):
             # Ollama constrains generation to valid JSON, which a small model
             # needs far more than a large one. The interface still validates:
             # valid JSON is not the same as the right shape.
-            payload["format"] = "json"
+            payload["format"] = prompt.schema or "json"
 
         return payload
 

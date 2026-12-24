@@ -24,6 +24,7 @@ from business.review.citations import Reflection, cite_well
 from business.review.definitions import definitions_for
 from business.review.merge_risks import merged_advice, parts_for_summary
 from business.review.reading import look_again, with_second_look
+from business.review.sentences import ask_for_risks
 from data.clients.llm.interface import LLMInterface
 from evaluation.common.retry import as_the_product_retries
 from shared.config import get_setting
@@ -118,14 +119,15 @@ async def _analyze(
     llm: LLMInterface, document: str, batch: PageBatch, batch_count: int, whole: str, reflection: Reflection
 ) -> tuple[LegalAdvice, dict]:
     """One batch, as business/activities/analyze_batch.py does it."""
-    raw = await llm.complete_json(
+    raw = await ask_for_risks(
+        llm,
         get_prompt(PromptName.LEGAL_ADVICE, get_setting().legal_prompt_version),
+        batch.markdown,
         pdf_key=document,
         batch_label=batch.label,
         batch_number=batch.index + 1,
         batch_count=batch_count,
         definitions=definitions_for(batch.markdown, whole) or "none",
-        markdown=batch.markdown,
     )
     advice = _advice(raw)
     advice.key_risks, done = await cite_well(llm, document, batch.markdown, advice.key_risks)

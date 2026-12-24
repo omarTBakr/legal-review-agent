@@ -7,6 +7,7 @@ from business.documents.batching import pages_between
 from business.prompts import get_prompt
 from business.review.citations import cite_well
 from business.review.definitions import definitions_for
+from business.review.sentences import ask_for_risks
 from data.clients.llm import get_llm
 from data.storage.advice_store import read_markdown
 from shared import tracing
@@ -36,14 +37,15 @@ async def analyze_batch(payload: AnalyzeBatchInput) -> AnalyzeBatchOutput:
 
     try:
         with tracing.step("analyze_batch", payload.task_id, document=payload.pdf_key, pages=batch.label, prompt=prompt.label):
-            raw = await get_llm().complete_json(
+            raw = await ask_for_risks(
+                get_llm(),
                 prompt,
+                batch.markdown,
                 pdf_key=payload.pdf_key,
                 batch_label=batch.label,
                 batch_number=batch.index + 1,
                 batch_count=payload.batch_count,
                 definitions=definitions_for(batch.markdown, document) or "none",
-                markdown=batch.markdown,
             )
     except Exception:
         activity.logger.exception("[task %s] the model failed on %s %s", payload.task_id, payload.pdf_key, batch.label)

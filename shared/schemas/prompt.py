@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from shared.enums.PromptName import PromptName
 
@@ -18,6 +18,10 @@ class Prompt:
     # most replies here are parsed as JSON; a prompt that wants prose says so,
     # and the client stops demanding a JSON object for it
     expects_json: bool = True
+    # the JSON Schema a reply has to follow, for providers that enforce one
+    schema: dict | None = field(default=None, compare=False)
+    # quotes are asked for as sentence numbers: see business/review/sentences.py
+    cites_by_number: bool = False
     # raised by adding a file, never by editing one: see docs/prompts.md
     version: int = 1
 

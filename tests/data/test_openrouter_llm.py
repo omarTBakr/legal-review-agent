@@ -127,7 +127,7 @@ async def test_a_prose_prompt_does_not_demand_a_json_object(settings):
     assert "response_format" not in seen
 
 
-async def test_a_json_prompt_still_asks_for_json(settings):
+async def test_a_schema_is_sent_with_the_prompt_that_has_one(settings):
     seen = {}
 
     def handler(request):
@@ -136,9 +136,35 @@ async def test_a_json_prompt_still_asks_for_json(settings):
 
     llm = client_returning(handler, settings)
 
-    await llm.complete(get_prompt(PromptName.LEGAL_ADVICE), **PROMPT_VARS)
+    prompt = get_prompt(PromptName.LEGAL_ADVICE)
+    await llm.complete(prompt, **PROMPT_VARS)
+
+    assert seen["response_format"]["type"] == "json_schema"
+    assert seen["response_format"]["json_schema"]["schema"] == prompt.schema
+
+
+async def test_a_json_prompt_without_a_schema_still_asks_for_json(settings):
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return reply('{"summary": "ok"}')
+
+    await client_returning(handler, settings).complete(get_prompt(PromptName.LEGAL_ADVICE, 6), **PROMPT_VARS)
 
     assert seen["response_format"] == {"type": "json_object"}
+
+
+async def test_a_model_that_refuses_schemas_is_asked_for_plain_json(settings):
+    asked = []
+
+    def handler(request):
+        asked.append(json.loads(request.content)["response_format"]["type"])
+        return httpx.Response(400, text="unsupported") if asked[-1] == "json_schema" else reply('{"summary": "ok"}')
+
+    answer = await client_returning(handler, settings).complete(get_prompt(PromptName.LEGAL_ADVICE), **PROMPT_VARS)
+
+    assert (answer, asked) == ('{"summary": "ok"}', ["json_schema", "json_object"])
 
 
 async def test_a_successful_call_returns_the_content(settings):
@@ -162,7 +188,6 @@ async def test_the_request_carries_the_model_and_both_messages(settings):
     assert "contract.pdf" in seen["messages"][1]["content"]
     assert seen["temperature"] == settings.llm_temperature
     assert seen["max_tokens"] == settings.llm_max_tokens
-    assert seen["response_format"] == {"type": "json_object"}
 
 
 async def test_the_api_key_is_sent(settings):
