@@ -40,10 +40,12 @@ STORAGE_TIMEOUT = timedelta(minutes=1)
 # embedding a contract of several hundred clauses on a busy GPU takes minutes
 INDEX_TIMEOUT = timedelta(minutes=10)
 SPLIT_TIMEOUT = timedelta(minutes=10)
+# reading a part and then correcting its citations: several calls, one after the other
+READ_TIMEOUT = timedelta(minutes=60)
 # longer than OLLAMA_TIMEOUT_SECONDS, so a slow local model fails with its own error
 LLM_TIMEOUT = timedelta(minutes=20)
 # several model calls, four at a time
-SECOND_LOOK_TIMEOUT = timedelta(minutes=40)
+SECOND_LOOK_TIMEOUT = timedelta(minutes=90)
 EMAIL_TIMEOUT = timedelta(minutes=2)
 # batches of one document sent to the model together
 PARALLEL_BATCHES = 4
@@ -326,7 +328,7 @@ class LegalReviewWorkflow:
                             md_key="" if batch.markdown else split.md_key,
                             md_bucket=payload.bucket,
                         ),
-                        start_to_close_timeout=LLM_TIMEOUT,
+                        start_to_close_timeout=READ_TIMEOUT,
                         retry_policy=LLMRetryPolicy(),
                     )
             except ActivityError as exc:
