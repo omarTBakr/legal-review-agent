@@ -87,7 +87,14 @@ async def test_three_unusable_replies_are_a_failure():
 
 def test_a_run_is_not_continued_with_another_model(tmp_path):
     def settings(model):
-        return SimpleNamespace(llm_provider="openrouter", openrouter_model=model, llm_temperature=0.2, legal_pages_per_batch=30)
+        return SimpleNamespace(
+            llm_provider="openrouter",
+            openrouter_model=model,
+            llm_temperature=0.2,
+            legal_pages_per_batch=30,
+            nvidia_think=False,
+            ollama_think=False,
+        )
 
     check_same_run(tmp_path, settings("one"))
     check_same_run(tmp_path, settings("one"))

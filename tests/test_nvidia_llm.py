@@ -136,3 +136,20 @@ async def test_streaming_yields_the_deltas():
     llm = NvidiaLLM(settings_for(), client=client_for(lambda _: httpx.Response(200, text=stream)))
 
     assert "".join([chunk async for chunk in llm.stream(PROMPT, pdf_key="a.pdf")]) == "The cap is low."
+
+
+@pytest.mark.parametrize("think", [True, False])
+async def test_thinking_is_always_said_out_loud(think):
+    """Left out, the model decides, and it decides to think for minutes."""
+    import json
+
+    sent = []
+
+    def answer(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json=reply("ok"))
+
+    llm = NvidiaLLM(settings_for().model_copy(update={"nvidia_think": think}), client=client_for(answer))
+    await llm.complete(PROMPT, pdf_key="a.pdf")
+
+    assert sent[0]["chat_template_kwargs"] == {"enable_thinking": think}

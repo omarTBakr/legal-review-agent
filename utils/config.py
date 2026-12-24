@@ -37,7 +37,10 @@ class Settings(BaseSettings):
     # NVIDIA's hosted models, OpenAI-compatible. LLM_PROVIDER=nvidia
     nvidia_api_key: str = Field("", description="NVIDIA API key (nvapi-...)")
     nvidia_base_url: str = Field("https://integrate.api.nvidia.com/v1", description="NVIDIA API base URL")
-    nvidia_model: str = Field("z-ai/glm-5.3", description="Which NVIDIA-hosted model answers")
+    nvidia_model: str = Field("nvidia/nemotron-3.5-super-vl-120b-a12b", description="Which NVIDIA-hosted model answers")
+    # measured on one 33,000-character contract: no reply within 105s thinking,
+    # and 11 risks in 37s without
+    nvidia_think: bool = Field(False, description="Let a reasoning model think before answering")
 
     # a model on this machine: free per call, slower, and weaker. LLM_PROVIDER=ollama
     ollama_base_url: str = Field("http://localhost:11434", description="Base URL of the local Ollama server")

@@ -57,6 +57,7 @@ cp .env.example .env
 | `NVIDIA_API_KEY` | NVIDIA API key (`nvapi-…`), for `LLM_PROVIDER=nvidia` |
 | `NVIDIA_BASE_URL` | NVIDIA API base URL (default `https://integrate.api.nvidia.com/v1`) |
 | `NVIDIA_MODEL` | Which NVIDIA-hosted model answers |
+| `NVIDIA_THINK` | Let a reasoning model think first (default `false`; one contract took 37s without, and gave no reply in 105s with) |
 | `EVAL_JUDGE_PROVIDER` / `EVAL_ADJUDICATOR_PROVIDER` | Override the provider for one evaluation layer, so a hosted reviewer can be graded by a local model for nothing |
 | `OLLAMA_BASE_URL` | Local Ollama server (default `http://localhost:11434`) |
 | `OLLAMA_MODEL` | Which `ollama list` model answers (default `gemma4:e4b`) |

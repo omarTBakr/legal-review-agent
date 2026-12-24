@@ -341,6 +341,7 @@ def check_same_run(results_dir: Path, settings) -> None:
     now = {
         "reviewer": [settings.llm_provider, reviewer_model(settings)],
         "temperature": settings.llm_temperature,
+        "thinking": {"nvidia": settings.nvidia_think, "ollama": settings.ollama_think}.get(settings.llm_provider),
         "pages_per_batch": settings.legal_pages_per_batch,
         "prompts": hashlib.sha256(prompts.encode()).hexdigest()[:16],
     }

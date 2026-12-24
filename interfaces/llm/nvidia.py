@@ -11,6 +11,7 @@ import httpx
 
 from exceptions.llm import LLMConfigurationError
 from interfaces.llm.openai_compatible import OpenAICompatibleLLM
+from prompts.prompt import Prompt
 from utils.config import Settings
 
 
@@ -36,3 +37,10 @@ class NvidiaLLM(OpenAICompatibleLLM):
     @property
     def _api_key(self) -> str:
         return self._settings.nvidia_api_key
+
+    def _payload(self, prompt: Prompt, **variables) -> dict:
+        """The shared request, plus NVIDIA's own switch for reasoning models."""
+        payload = super()._payload(prompt, **variables)
+        payload["chat_template_kwargs"] = {"enable_thinking": self._settings.nvidia_think}
+
+        return payload
