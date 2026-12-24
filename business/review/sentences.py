@@ -13,13 +13,18 @@ from business.documents.batching import PAGE_MARKER_PATTERN
 from data.clients.llm.interface import LLMInterface
 from shared.schemas.prompt import Prompt
 
-# below this a piece is "Inc." or a clause number, and joins what follows it
-MIN_CHARACTERS = 25
+# below this a piece is a heading or a clause number and joins what follows it: given
+# a number of its own, a heading was often all the model pointed at
+MIN_CHARACTERS = 70
 # a range longer than this is the model pointing at a page, not at a clause
 MAX_SENTENCES = 15
 
-# "Autoliv, Inc. (the Company)" is one sentence
-_CUT = re.compile(r"(?<=[.?!:])(?<!\bInc\.)(?<!\bLtd\.)(?<!\bCo\.)(?<!\bCorp\.)(?<!\bNo\.)\s+(?=[A-Z(\[“\"])|\n[ \t]*\n\s*")
+# "Autoliv, Inc. (the Company)" and "A.M. Best" are not sentence ends, and a blank
+# line before a small letter is a line break inside a sentence
+_CUT = re.compile(
+    r"(?<=[.?!:])(?<!\bInc\.)(?<!\bLtd\.)(?<!\bCo\.)(?<!\bCorp\.)(?<!\bNo\.)(?<!\b[A-Z]\.)\s+(?=[A-Z(\[“\"])"
+    r"|\n[ \t]*\n\s*(?![a-z\s])"
+)
 
 
 @dataclass(frozen=True)
@@ -69,18 +74,21 @@ def number_sentences(markdown: str) -> Numbered:
 
 
 def _spans(text: str, start: int, end: int) -> list[tuple[int, int]]:
-    spans = []
+    spans: list[tuple[int, int]] = []
     left = start
 
     for cut in [*_CUT.finditer(text, start, end), None]:
         stop = cut.start() if cut else end
-        # a short piece stays open and is joined to the next one
-        if cut and len(text[left:stop].strip()) < MIN_CHARACTERS:
-            continue
         piece = text[left:stop]
+        if cut and len(piece.strip()) < MIN_CHARACTERS:
+            continue
         if piece.strip():
             spans.append((left + len(piece) - len(piece.lstrip()), left + len(piece.rstrip())))
         left = cut.end() if cut else end
+
+    # nothing follows the last piece, so a short one ("19", a page number) joins the one before
+    if len(spans) > 1 and spans[-1][1] - spans[-1][0] < MIN_CHARACTERS:
+        spans[-2:] = [(spans[-2][0], spans[-1][1])]
 
     return spans
 

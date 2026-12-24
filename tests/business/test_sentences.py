@@ -12,9 +12,9 @@ from shared.enums.PromptName import PromptName
 from shared.enums.RiskSeverity import RiskSeverity
 from shared.schemas.legal_advice import LegalAdvice
 
-ROOF = "Tenant shall keep the roof in good repair at its own expense."
-PAY = "Autoliv, Inc. (the Tenant) shall pay for repairs within ten days."
-LAW = "This lease is governed by the laws of Ruritania."
+ROOF = "Tenant shall keep the roof in good repair at its own expense, storm damage included."
+PAY = "Autoliv, Inc. (the Tenant) shall pay A.M. Best for all of the repairs within ten days."
+LAW = "This lease is governed by the laws of Ruritania, and its courts alone decide disputes."
 TEXT = f"<!-- page 3 -->\n\n{ROOF} {PAY}\n\n<!-- page 4 -->\n\n{LAW}"
 
 
@@ -37,11 +37,25 @@ def test_numbers_that_do_not_exist_quote_nothing(numbers):
 
 
 def test_a_range_cannot_be_the_whole_page():
-    text = "\n\n".join(f"Clause {number} binds the tenant to something." for number in range(40))
+    text = "\n\n".join(
+        f"Clause {number} binds the tenant to something that costs it money every single year." for number in range(40)
+    )
 
     _, words = number_sentences(text).passage(1, 40)
 
     assert words.count("binds") == MAX_SENTENCES
+
+
+def test_a_heading_belongs_to_its_clause():
+    numbered = number_sentences(f"5.3 REPAIRS.\n\n{ROOF}\n\n{LAW}\n\n19")
+
+    assert [numbered.source[start:end] for _, start, end in numbered.sentences] == [f"5.3 REPAIRS.\n\n{ROOF}", f"{LAW}\n\n19"]
+
+
+def test_a_blank_line_inside_a_sentence_does_not_cut_it():
+    text = "The Company may pay no dividend that would trigger the extraordinary dividend\n\nprovisions of the insurance law."
+
+    assert len(number_sentences(text).sentences) == 1
 
 
 def test_text_without_page_markers_is_page_zero():
@@ -58,7 +72,7 @@ def test_no_word_of_the_text_is_lost():
 
 
 def test_a_sentence_over_a_page_break_is_found():
-    broken = "<!-- page 3 -->\n\nTenant shall keep the roof in\n\n<!-- page 4 -->\n\ngood repair at its own expense."
+    broken = f"<!-- page 3 -->\n\n{ROOF[:40]}\n\n<!-- page 4 -->\n\n{ROOF[40:]}"
 
     _, words = number_sentences(broken).passage(1, 2)
 
