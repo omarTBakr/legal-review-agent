@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     embedding_batch_size: int = Field(32, description="Clauses embedded per request")
     embedding_timeout_seconds: float = Field(120, description="Timeout for one embedding request")
 
+    # a second reading of the best clauses found; docker compose --profile rerank starts it
+    reranker_enabled: bool = Field(False, description="Let a cross-encoder put the found clauses in order")
+    reranker_url: str = Field("http://127.0.0.1:8083", description="Where the reranker runs")
+    reranker_timeout_seconds: float = Field(20, description="Past this the search answers in its own order")
+
     # tracing with Langfuse, off unless enabled
     langfuse_enabled: bool = Field(False, description="Send traces of the model calls to Langfuse")
     langfuse_host: str = Field("http://localhost:3000", description="Where Langfuse runs")

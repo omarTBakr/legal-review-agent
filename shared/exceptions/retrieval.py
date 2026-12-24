@@ -7,3 +7,7 @@ class RetrievalError(AIAgentError):
 
 class EmbeddingError(RetrievalError):
     """The embedding model could not be reached, or answered with something unusable."""
+
+
+class RerankError(RetrievalError):
+    """The reranker could not be reached, or did not score every clause; the search keeps its own order."""

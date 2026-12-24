@@ -5,10 +5,13 @@ from collections import defaultdict
 from collections.abc import Callable
 
 from business.search.chunking import chunk_document
+from business.search.exact import named_exactly
 from business.search.search import index_document, search_project, take_within
 from business.search.words import rank_by_words
 from data.clients.embedder import OllamaEmbedder
+from data.clients.reranker import Reranker
 from data.database.chunk_store import ChunkStore, StoredChunk
+from shared.config import get_setting
 from shared.exceptions.retrieval import RetrievalError
 from shared.logger import get_logger
 
@@ -48,7 +51,9 @@ def find_clauses(
     try:
         ensure_indexed(project_id, pdf_keys, text_of)
 
-        return search_project(project_id, question, OllamaEmbedder(), ChunkStore(), budget, pdf_keys)
+        reranker = Reranker() if get_setting().reranker_enabled else None
+
+        return search_project(project_id, question, OllamaEmbedder(), ChunkStore(), budget, pdf_keys, reranker)
     except RetrievalError as exc:
         logger.warning("searching by words only: %s", str(exc).splitlines()[0])
 
@@ -62,5 +67,6 @@ def _by_words(question: str, pdf_keys: list[str], text_of: Callable[[str], str |
             chunks.append(StoredChunk(len(chunks), pdf_key, chunk.page, chunk.heading, chunk.text, chunk.index))
 
     ranked = rank_by_words([chunk.for_search for chunk in chunks], question)
+    exact = named_exactly([chunk.text for chunk in chunks], question)
 
-    return take_within([chunks[position] for position in ranked], budget)
+    return take_within([chunks[position] for position in dict.fromkeys([*exact, *ranked])], budget)

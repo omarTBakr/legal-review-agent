@@ -27,8 +27,10 @@ import numpy as np
 from business.search.chunking import chunk_page, split_spans
 from business.search.fusion import reciprocal_rank_fusion
 from business.search.pages import score_page, terms
+from business.search.search import PER_RANKING, RERANK_K
 from business.search.words import rank_by_words
 from data.clients.embedder import OllamaEmbedder
+from data.clients.reranker import Reranker
 from evaluation.config import DATA_DIR, RESULTS_DIR, get_eval_settings
 from evaluation.cuad.download import ensure_dataset
 from evaluation.cuad.loader import Contract, load_contracts, load_risk_categories
@@ -52,6 +54,22 @@ def embeddings_for(contract: Contract, embedder: OllamaEmbedder, texts: list[str
     np.save(path, vectors)
 
     return vectors
+
+
+def rerank_scores(contract: Contract, reranker: Reranker, question: str, candidates: list[int], texts: list[str]) -> list[float]:
+    """The cross-encoder's score of each candidate, from the cache when it was asked before."""
+    asked = [texts[item] for item in candidates]
+    key = hashlib.sha256("\0".join([question, *asked]).encode()).hexdigest()[:24]
+    path = DATA_DIR / "reranks" / f"{key}.npy"
+
+    if path.is_file():
+        return np.load(path).tolist()
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    scores = reranker.score(question, asked)
+    np.save(path, np.asarray(scores, dtype=np.float32))
+
+    return scores
 
 
 def within(ranking: list[int], spans: list[tuple[int, int]], budget: int) -> list[tuple[int, int]]:
@@ -88,7 +106,13 @@ def page_spans(text: str, size: int) -> list[tuple[int, int]]:
     return pages
 
 
-def search_contract(contract: Contract, embedder: OllamaEmbedder, questions: dict[str, np.ndarray], page_size: int) -> list[dict]:
+def search_contract(
+    contract: Contract,
+    embedder: OllamaEmbedder,
+    questions: dict[str, np.ndarray],
+    page_size: int,
+    reranker: Reranker | None = None,
+) -> list[dict]:
     """Every annotated category of one contract, searched with each method."""
     chunks, _ = chunk_page(contract.text, 1)
     spans = [(chunk.start, chunk.end) for chunk in chunks]
@@ -113,6 +137,15 @@ def search_contract(contract: Contract, embedder: OllamaEmbedder, questions: dic
             "meaning + words": (reciprocal_rank_fusion([meaning, words]), spans),
             "meaning x2 + words": (reciprocal_rank_fusion([meaning, words], weights=[2.0, 1.0]), spans),
         }
+
+        if reranker is not None:
+            hybrid = rankings["meaning x2 + words"][0]
+            pool = sorted(set(meaning[:PER_RANKING]) | set(words[:PER_RANKING]), key=hybrid.index)
+            scores = rerank_scores(contract, reranker, question, pool, texts)
+            best = [pool[place] for place in sorted(range(len(pool)), key=lambda place: (-scores[place], place))]
+            rankings["reranked"] = (best, spans)
+            # what the product does when the reranker is on
+            rankings["meaning + reranker"] = (reciprocal_rank_fusion([best, meaning], k=RERANK_K), spans)
 
         for passage in zip(clause.starts, clause.spans, strict=True):
             place = (passage[0], passage[0] + len(passage[1]))
@@ -151,7 +184,9 @@ def main() -> None:
     parser.add_argument("--split", choices=("tuning", "held-out", "all"), default="tuning")
     parser.add_argument("--model", default="", help="embedding model, instead of EMBEDDING_MODEL")
     parser.add_argument("--dimensions", type=int, default=None)
+    parser.add_argument("--rerank", action="store_true", help="also order the best clauses with the reranker")
     arguments = parser.parse_args()
+    reranker = Reranker() if arguments.rerank else None
 
     settings = get_setting()
     updates = {"embedding_model": arguments.model} if arguments.model else {}
@@ -175,7 +210,7 @@ def main() -> None:
 
     records = []
     for number, contract in enumerate(contracts, 1):
-        records.extend(search_contract(contract, embedder, questions, get_eval_settings().page_characters))
+        records.extend(search_contract(contract, embedder, questions, get_eval_settings().page_characters, reranker))
         if number % 25 == 0:
             print(f"{number}/{len(contracts)} contracts", flush=True)
 

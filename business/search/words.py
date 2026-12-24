@@ -3,8 +3,8 @@ Ranking clauses by the words they share with a question.
 
 BM25: a word that is rare in this contract counts for more than one on every
 page, and a long clause gets no credit for its length alone. Embeddings blur
-exact things, a name, "Section 8.2", a defined term, and those are what this
-finds.
+exact things, a name or a defined term, and those are what this finds. Clause
+numbers are `exact.py`'s.
 """
 
 import math
