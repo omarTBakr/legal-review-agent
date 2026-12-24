@@ -326,6 +326,9 @@ Each risk carries the `quote` it rests on and the `page` it is on;
 [Legal review](how_it_works.md#legal-review)). `review_decision` is `auto_approved`, `human_approved` or `unreviewed_timeout`,
 and `needs_attention` is true for advice nobody answered in time.
 
+`group` is one of ten fixed headings worked out from `category`, which is the
+model's own words (`utils/risk_groups.py`); the UI lists long reviews under them.
+
 Once every document is done, `status` is `completed`, `documents` becomes the
 list of advice in the order the documents were submitted, and
 `document_count` is added. A review that ended badly reports `failed`,

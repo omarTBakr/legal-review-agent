@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from enums.RiskSeverity import RiskSeverity
 from enums.VerificationStatus import VerificationStatus
+from utils.risk_groups import risk_group
 
 
 @dataclass
@@ -88,9 +89,15 @@ class KeyRisk:
         """The risk as the API and the stored advice JSON report it."""
         return {
             **self.to_prompt_dict(),
+            "group": self.group,
             "quote_verified": self.quote_verified,
             "verification_status": self.verification_status.value,
         }
+
+    @property
+    def group(self) -> str:
+        """The fixed heading this risk is listed under; `category` is the model's own words."""
+        return risk_group(self.category)
 
     @property
     def verification_status(self) -> VerificationStatus:

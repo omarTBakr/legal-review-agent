@@ -11,7 +11,8 @@ import { fetchRegister } from "../api.js";
 import { byId, el } from "../dom.js";
 import { displayName, plural } from "../format.js";
 import { severityRank } from "../labels.js";
-import { foldedCount, severityBar } from "./severity.js";
+import { riskGroups } from "./risk-list.js";
+import { severityBar } from "./severity.js";
 
 const BANDS = ["critical", "high", "medium", "low"];
 
@@ -127,7 +128,7 @@ function render() {
       "section",
       { class: "panel" },
       visible.length
-        ? el("ol", { class: "risks" }, visible.map((risk) => riskRow(risk, body.project_id)))
+        ? riskGroups(visible, (risk) => riskRow(risk, body.project_id), Boolean(floor))
         : el("p", { class: "muted" }, floor ? `Nothing at ${floor} or above.` : "No risks in this project yet."),
     ),
   );
@@ -141,8 +142,6 @@ export async function showRegister(projectId) {
 
   try {
     loaded = await fetchRegister(projectId);
-    // a long register opens on what is serious; "Show all" is beside the filters
-    floor = foldedCount(loaded.counts) ? "high" : "";
   } catch (error) {
     byId("main").replaceChildren(
       el(

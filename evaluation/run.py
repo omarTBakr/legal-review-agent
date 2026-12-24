@@ -24,6 +24,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -359,14 +360,21 @@ def check_same_run(results_dir: Path, settings) -> None:
     path.write_text(json.dumps(now, indent=2), encoding="utf-8")
 
 
+def parameter_count(model: str) -> int:
+    """Billions of parameters, when the model id says so ("qwen4-35b-a3b" is 35), else 0."""
+    size = re.search(r"(?<![a-z\d])(\d+)b\b", model.lower())
+
+    return int(size.group(1)) if size else 0
+
+
 def grading_caveat(settings, eval_settings, arguments) -> str:
     """
     A warning to carry on the scorecard when the instrument is weaker than what
     it measures, or "".
 
     Strength cannot be checked programmatically — nothing here knows that one
-    model id is better than another. What *can* be checked is the case that
-    prompts it: a judge running on this machine while the reviewer runs on a
+    model id is better than another. What *can* be checked is the size, when both
+    ids state one, and the case that first prompted this: a judge running on this machine while the reviewer runs on a
     hosted frontier model. A local 8B grading a hosted model is a narrower task
     than reviewing a contract, so it is not useless — it is a real regression
     signal between two runs of the same shape. It is not evidence that the
@@ -385,6 +393,14 @@ def grading_caveat(settings, eval_settings, arguments) -> str:
             f"({reviewer_model(settings)}) does not. Read layer 2 as a regression signal "
             "between runs, not as evidence the review is correct: a smaller judge's mistakes "
             "are systematic, and its agreement with a lawyer has not been measured."
+        )
+
+    judge_size, reviewer_size = parameter_count(eval_settings.judge_model), parameter_count(reviewer_model(settings))
+    if judge_size and reviewer_size and judge_size < reviewer_size:
+        return (
+            f"the judge ({eval_settings.judge_model}, {judge_size}B) is smaller than the reviewer "
+            f"({reviewer_model(settings)}, {reviewer_size}B). It is an independent opinion, not a stronger one, "
+            "and its agreement with a lawyer has not been measured."
         )
 
     return ""

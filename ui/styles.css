@@ -903,6 +903,58 @@ textarea {
   justify-self: start;
 }
 
+.risk-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.risk-group {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.risk-group > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.risk-group > summary:hover {
+  background: var(--surface-muted);
+}
+
+.risk-group-name {
+  font-weight: 600;
+}
+
+.risk-group-name::before {
+  content: "▸";
+  display: inline-block;
+  width: 1.1em;
+  color: var(--muted);
+}
+
+.risk-group[open] .risk-group-name::before {
+  content: "▾";
+}
+
+.risk-group-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.risk-group > .risks {
+  padding: 0 8px 8px;
+}
+
 .severity {
   display: inline-block;
   padding: 2px 8px;

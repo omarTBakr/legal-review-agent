@@ -358,6 +358,7 @@ def test_status_when_completed_returns_the_advice(client, temporal):
             "confidence": 0.0,
             "category": "",
             "recommended_action": "",
+            "group": "Other terms",
             "quote_verified": False,
             "verification_status": "unverified",
         },

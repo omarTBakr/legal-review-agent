@@ -223,6 +223,22 @@ All the reasons are recorded, not just the first, so whoever triages the queue c
 see that a borderline liability clause is not the same item as a borderline audit
 right.
 
+### The findings CUAD never annotated
+
+About nine findings in ten match no annotated passage, so neither recall nor the
+judge above says anything about them. `usefulness.py` draws a random sample of
+them from the held-out contracts and asks the judge model whether the quoted
+words support the finding, and whether a client would want it. Fifty controls,
+findings paired with another contract's passage, show whether the judge is
+really reading: it should call every one unsupported.
+
+```bash
+uv run python -m evaluation.layer2_judge.usefulness evaluation/results/cuad-<run>
+```
+
+It writes `usefulness.jsonl`, one verdict per line, and `usefulness.json`, the
+rates with their 95% margin.
+
 ## Layer 3 — the expert, then the human
 
 ### The expert model

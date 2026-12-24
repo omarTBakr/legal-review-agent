@@ -67,3 +67,4 @@ On all 510 contracts (7,072 passages) the new version finds 66.6%, or 55.9% by t
 - Whether the other risks are useful. Most of the 68 match no marked passage, and nobody has graded them yet.
 - How they are ranked. The critical and high ones alone, 13 per contract, cover 24% of the passages. Many passages CUAD
   marks are ordinary terms, so that isn't an error in itself, but a reader who stops there sees no more of them than before.
+  The UI therefore lists a long review under ten topics with a count of each severity, and hides nothing.

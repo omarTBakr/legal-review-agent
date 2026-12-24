@@ -24,6 +24,7 @@ from schemas.project import ProjectReview
 from utils.advice_store import read_advice
 from utils.config import Settings
 from utils.logger import get_logger
+from utils.risk_groups import OTHER
 
 logger = get_logger(__name__)
 
@@ -41,6 +42,7 @@ class RegisterEntry:
     page: int | None = None
     quote_verified: bool = False
     submitted_at: str = ""
+    group: str = OTHER
 
     def to_dict(self) -> dict:
         return {
@@ -53,6 +55,7 @@ class RegisterEntry:
             "page": self.page,
             "quote_verified": self.quote_verified,
             "submitted_at": self.submitted_at,
+            "group": self.group,
         }
 
 
@@ -162,6 +165,7 @@ async def build_register(
                     page=risk.page,
                     quote_verified=risk.quote_verified,
                     submitted_at=review.submitted_at,
+                    group=risk.group,
                 )
             )
 
