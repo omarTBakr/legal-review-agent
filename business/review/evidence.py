@@ -34,6 +34,7 @@ _TRANSLATE = str.maketrans(
 )
 _MARKDOWN_NOISE = re.compile(r"[*_#|>`]")
 _WHITESPACE = re.compile(r"\s+")
+_PIECE_END = re.compile(r"\s*(?:\.\.\.+|…|\[\.\.\.\])\s*|(?<=[.;:])\s+")
 
 
 def normalize(text: str) -> str:
@@ -97,6 +98,40 @@ def find_quote(quote: str, markdown: str) -> int | None:
     return None
 
 
+def pieces_of(quote: str) -> list[str]:
+    """
+    A quote cut where the model left something out or moved on to another sentence.
+
+    A piece too short to prove anything stays with the one before it.
+    """
+    pieces: list[str] = []
+
+    for piece in _PIECE_END.split(quote):
+        if pieces and len(normalize(piece)) < MIN_QUOTE_CHARACTERS:
+            pieces[-1] += f" {piece}"
+        elif piece.strip():
+            pieces.append(piece.strip())
+
+    return pieces
+
+
+def find_pieces(quote: str, markdown: str) -> int | None:
+    """
+    The page a quote starts on when it was put together from several sentences.
+
+    Every one of them has to be in the document word for word: three real
+    sentences and one invented one are not a quote.
+    """
+    pieces = pieces_of(quote)
+    if len(pieces) < 2:
+        return None
+
+    pages = [(number, normalize(text)) for number, text in iter_batch_pages(markdown)]
+    found = [next((number for number, text in pages if normalize(piece) in text), None) for piece in pieces]
+
+    return found[0] if None not in found else None
+
+
 def verify_risks(risks: list[KeyRisk], markdown: str) -> list[KeyRisk]:
     """
     Checks each risk's quote against the batch it came from.
@@ -108,6 +143,8 @@ def verify_risks(risks: list[KeyRisk], markdown: str) -> list[KeyRisk]:
 
     for risk in risks:
         page = find_quote(risk.quote, markdown)
+        if page is None:
+            page = find_pieces(risk.quote, markdown)
         if page is None:
             verified.append(replace(risk, quote_verified=False))
         else:

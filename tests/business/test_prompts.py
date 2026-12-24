@@ -85,6 +85,10 @@ def test_an_unregistered_name_raises():
 
 # the text of every version that has been measured or shipped
 LOCKED = {
+    "citation_look_up v1": "2d58d4b244923e14",
+    "citation_reflect v1": "4eadbc13b4c1497a",
+    "second_look v2": "33d16b8c898b0e02",
+    "legal_advice v4": "a9cf3be195dd53fa",
     "legal_advice v1": "b0e71ef4b623ec06",
     "legal_advice v2": "bea608ee66f5a39d",
     "legal_advice v3": "6d6b487f9a85b1b0",

@@ -8,11 +8,12 @@ import asyncio
 from dataclasses import dataclass, field, replace
 
 from business.prompts import get_prompt
-from business.review.evidence import verify_risks
+from business.review.citations import Reflection, cite_well
 from business.review.merge_risks import merge_risks
 from business.review.missing_facts import missing_attachments, missing_question
 from business.review.second_look import excerpts_to_reread, only_new
 from data.clients.llm.interface import LLMInterface
+from shared.config import get_setting
 from shared.enums.PromptName import PromptName
 from shared.exceptions.llm import LLMConfigurationError, LLMError, LLMResponseError
 from shared.logger import get_logger
@@ -34,6 +35,7 @@ class SecondLook:
     excerpts: int = 0
     failed: int = 0
     replies: list[dict] = field(default_factory=list)
+    reflection: Reflection = field(default_factory=Reflection)
 
 
 async def look_again(llm: LLMInterface, document: str, markdown: str, risks: list[KeyRisk]) -> SecondLook:
@@ -46,25 +48,27 @@ async def look_again(llm: LLMInterface, document: str, markdown: str, risks: lis
     """
     excerpts = excerpts_to_reread(markdown, risks)
     gate = asyncio.Semaphore(AT_ONCE)
+    reflection = Reflection()
 
     async def read(number: int, excerpt: str) -> tuple[LegalAdvice, dict] | None:
         async with gate:
             try:
                 raw = await llm.complete_json(
-                    get_prompt(PromptName.SECOND_LOOK),
+                    get_prompt(PromptName.SECOND_LOOK, get_setting().legal_second_look_version),
                     pdf_key=document,
                     part_number=number,
                     part_count=len(excerpts),
                     markdown=excerpt,
                 )
                 advice = _parsed(raw)
+                advice.key_risks, done = await cite_well(llm, document, excerpt, advice.key_risks)
             except LLMConfigurationError:
                 raise
             except LLMError as exc:
                 logger.warning("%s: second look %d of %d failed: %s", document, number, len(excerpts), str(exc)[:200])
                 return None
 
-        advice.key_risks = verify_risks(advice.key_risks, excerpt)
+        reflection.add(done)
         return advice, raw
 
     answers = await asyncio.gather(*(read(number, excerpt) for number, excerpt in enumerate(excerpts, start=1)))
@@ -76,6 +80,7 @@ async def look_again(llm: LLMInterface, document: str, markdown: str, risks: lis
         excerpts=len(excerpts),
         failed=len(excerpts) - len(read_well),
         replies=[raw for _, raw in read_well],
+        reflection=reflection,
     )
 
 

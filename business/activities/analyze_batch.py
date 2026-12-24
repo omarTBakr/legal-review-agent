@@ -5,8 +5,8 @@ from temporalio import activity
 
 from business.documents.batching import pages_between
 from business.prompts import get_prompt
+from business.review.citations import cite_well
 from business.review.definitions import definitions_for
-from business.review.evidence import verify_risks
 from data.clients.llm import get_llm
 from data.storage.advice_store import read_markdown
 from shared import tracing
@@ -57,7 +57,8 @@ async def analyze_batch(payload: AnalyzeBatchInput) -> AnalyzeBatchOutput:
         raise LLMResponseError(f"advice for {payload.pdf_key} {batch.label} was unusable: {exc}") from exc
 
     # nor is anything it says about where a risk came from
-    advice.key_risks = verify_risks(advice.key_risks, batch.markdown)
+    with tracing.step("citations", payload.task_id, document=payload.pdf_key, pages=batch.label):
+        advice.key_risks, _ = await cite_well(get_llm(), payload.pdf_key, batch.markdown, advice.key_risks)
     unverified = sum(not risk.quote_verified for risk in advice.key_risks)
 
     if advice.key_risks:

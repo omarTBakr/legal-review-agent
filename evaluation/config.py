@@ -62,6 +62,8 @@ class EvalSettings(BaseSettings):
 
     request_concurrency: int = Field(4, description="Model calls in flight at once across the whole run")
 
+    requests_per_minute: int = Field(0, description="Most requests a minute to a hosted model; 0 sets no limit")
+
     model_config = SettingsConfigDict(
         env_prefix="EVAL_",
         env_file=str(ROOT.parent / ".env"),

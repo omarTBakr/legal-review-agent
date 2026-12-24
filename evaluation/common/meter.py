@@ -22,6 +22,8 @@ from data.clients.llm.nvidia import NvidiaLLM
 from data.clients.llm.ollama import OllamaLLM
 from data.clients.llm.openrouter import OpenRouterLLM
 from data.clients.llm.traced import TracedLLM
+from evaluation.common.pacing import PacedTransport
+from evaluation.config import get_eval_settings
 from shared import tracing
 from shared.config import Settings
 from shared.enums.LLMProvider import LLMProvider
@@ -108,8 +110,11 @@ class TokenMeter:
 
     def hosted_client(self, settings: Settings, base_url: str, api_key: str) -> httpx.AsyncClient:
         """A client for any hosted OpenAI-compatible endpoint, reporting here."""
+        limit = get_eval_settings().requests_per_minute
+
         return httpx.AsyncClient(
             base_url=base_url,
+            transport=PacedTransport(limit) if limit else None,
             timeout=settings.llm_timeout_seconds,
             headers={"Authorization": f"Bearer {api_key}"},
             event_hooks={"response": [self._hook()]},
