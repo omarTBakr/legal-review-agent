@@ -130,6 +130,16 @@ async def test_no_more_than_two_documents_are_in_flight(worker, s3, settings, ll
     assert llm.max_in_flight <= 2
 
 
+async def test_a_long_document_is_read_several_parts_at_a_time(worker, s3, settings, llm, multi_page_pdf_bytes):
+    """Three parts, room for all of them: they overlap, and the merge still sees them in order."""
+    keys = stock_the_bucket(s3, settings, multi_page_pdf_bytes, 1)
+    llm.delay = 0.05
+
+    await run(worker, keys, max_concurrent_pdfs=4)
+
+    assert llm.max_in_flight == 3
+
+
 async def test_the_cap_is_configurable(worker, s3, settings, llm, multi_page_pdf_bytes):
     keys = stock_the_bucket(s3, settings, multi_page_pdf_bytes, 4)
     llm.delay = 0.05

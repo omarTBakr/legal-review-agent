@@ -38,9 +38,11 @@ class LegalAdvice:
         retries: the model did not follow the format and asking again is the
         right move.
 
-        Every returned risk must satisfy the complete evidence and review
-        contract. A malformed risk fails the response so the activity retry
-        policy can ask the model again rather than silently losing a finding.
+        Every risk that is kept satisfies the complete evidence and review
+        contract. A malformed one is dropped and counted in `malformed_risks`:
+        one missing page number is no reason to throw away forty good findings
+        and pay for them again. When more than half are malformed the model did
+        not follow the format, and the reply is refused.
         """
         if not isinstance(raw, dict):
             raise ValueError(f"advice must be an object, got {type(raw).__name__}")
@@ -63,14 +65,24 @@ class LegalAdvice:
         if needs_human and not question:
             raise ValueError("needs_human is set but no question was asked")
 
-        parsed = [KeyRisk.from_model(risk) for risk in risks]
+        parsed, problems = [], []
+        for risk in risks:
+            try:
+                parsed.append(KeyRisk.from_model(risk))
+            except ValueError as exc:
+                problems.append(str(exc))
+
+        if len(problems) > len(parsed):
+            raise ValueError(f"{len(problems)} of {len(risks)} risks are malformed, the first: {problems[0]}")
+        if problems:
+            logger.warning("dropped %d of %d risks as malformed, the first: %s", len(problems), len(risks), problems[0])
 
         return cls(
             summary=summary,
             key_risks=parsed,
             needs_human=needs_human,
             question=question,
-            malformed_risks=0,
+            malformed_risks=len(problems),
         )
 
     @property

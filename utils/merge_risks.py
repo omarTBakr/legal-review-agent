@@ -49,5 +49,6 @@ def merged_advice(raw: dict, parts: list[LegalAdvice]) -> LegalAdvice:
 
     advice = LegalAdvice.from_model({**raw, "key_risks": []})
     advice.key_risks = merge_risks(parts)
+    advice.malformed_risks = sum(part.malformed_risks for part in parts)
 
     return advice

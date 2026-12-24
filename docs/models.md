@@ -36,7 +36,7 @@ Two things will otherwise produce a confident and wrong answer:
 
 - **`OLLAMA_CONTEXT_TOKENS` must cover the batch.** Ollama does not use a
   model's full context by default — it truncates to its own much smaller one,
-  silently. At `LEGAL_PAGES_PER_BATCH=30` a batch is ~21,000 tokens, so on the
+  silently. At 30 pages a batch is ~21,000 tokens, so on the
   default the model reads the opening pages and reports no risks in the rest of
   a contract it never saw. On a consumer GPU, lower the batch size instead.
 - **`OLLAMA_THINK` is off for a reason.** A reasoning model returns its

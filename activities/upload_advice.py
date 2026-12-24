@@ -27,6 +27,7 @@ async def upload_advice(payload: UploadAdviceInput) -> UploadAdviceOutput:
         "key_risks": [risk.to_dict() for risk in advice.key_risks],
         "review_decision": advice.review_decision.value,
         "question": advice.question,
+        "malformed_risks": advice.malformed_risks,
     }
 
     try:

@@ -37,6 +37,8 @@ SPLIT_TIMEOUT = timedelta(minutes=10)
 # a model call is slow and the policy already backs off; leave room for retries
 LLM_TIMEOUT = timedelta(minutes=10)
 EMAIL_TIMEOUT = timedelta(minutes=2)
+# batches of one document sent to the model together
+PARALLEL_BATCHES = 4
 
 
 @workflow.defn
@@ -60,6 +62,8 @@ class LegalReviewWorkflow:
         self._progress: dict[str, str] = {}
         # pdf_key -> finished advice, in the order documents finished
         self._finished: dict[str, DocumentAdvice] = {}
+        # model calls in flight across all documents; sized when the run starts
+        self._calls = asyncio.Semaphore(1)
 
     @workflow.run
     async def run(self, payload: LegalReviewInput) -> LegalReviewResult:
@@ -68,6 +72,7 @@ class LegalReviewWorkflow:
         limit = max(1, payload.max_concurrent_pdfs)
         # asyncio primitives are deterministic under Temporal's event loop
         gate = asyncio.Semaphore(limit)
+        self._calls = asyncio.Semaphore(limit)
 
         for pdf_key in payload.pdf_keys:
             self._progress[pdf_key] = TaskStatus.PROCESSING.value
@@ -201,17 +206,30 @@ class LegalReviewWorkflow:
         return document
 
     async def _advise(self, payload: LegalReviewInput, pdf_key: str, batches: list) -> LegalAdvice:
-        """One LLM call per batch, then a merge. Batches run in order."""
-        parts = []
+        """
+        One LLM call per batch, a few at a time, then a merge.
 
-        for batch in batches:
-            analysed = await workflow.execute_activity(
-                analyze_batch,
-                AnalyzeBatchInput(task_id=payload.task_id, pdf_key=pdf_key, batch=batch, batch_count=len(batches)),
-                start_to_close_timeout=LLM_TIMEOUT,
-                retry_policy=LLMRetryPolicy(),
-            )
-            parts.append(analysed.advice)
+        Behind a patch because it changes the order of the run: a review that
+        started when batches ran one by one is replayed one by one.
+
+        `max_concurrent_pdfs` also caps the model calls of the whole run, so ten
+        long documents do not become forty calls at the same moment.
+        """
+        at_once = PARALLEL_BATCHES if workflow.patched("parallel-batches-v1") else 1
+        gate = asyncio.Semaphore(at_once)
+
+        async def analyse(batch) -> LegalAdvice:
+            async with gate, self._calls:
+                analysed = await workflow.execute_activity(
+                    analyze_batch,
+                    AnalyzeBatchInput(task_id=payload.task_id, pdf_key=pdf_key, batch=batch, batch_count=len(batches)),
+                    start_to_close_timeout=LLM_TIMEOUT,
+                    retry_policy=LLMRetryPolicy(),
+                )
+            return analysed.advice
+
+        # gather keeps the document's order, whichever batch finishes first
+        parts = list(await asyncio.gather(*(analyse(batch) for batch in batches)))
 
         merged = await workflow.execute_activity(
             merge_advice,

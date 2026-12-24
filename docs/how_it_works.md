@@ -36,7 +36,7 @@ each in `S3_PDF_BUCKET` under its own key, and starts one `LegalReviewWorkflow`
    pipeline uses)
 2. `split_pages` parses it page by page and groups the pages into batches of
    `LEGAL_PAGES_PER_BATCH`
-3. `analyze_batch` sends the batches to the model one at a time and validates
+3. `analyze_batch` sends the batches to the model, four at a time, and validates
    each reply into a summary and a list of key risks
 4. `merge_advice` puts the batches together: code merges the risks, so none is
    lost or reworded, and the model writes the summary of the whole; a document
@@ -84,7 +84,7 @@ verified after them only if its quote is one that was already verified, or
 part of one.
 
 **Batching and the model.** Each batch of up to `LEGAL_PAGES_PER_BATCH` pages
-(default 30) is one model call, plus one merge call per document with more
+(default 5) is one model call, plus one merge call per document with more
 than one batch. A reply may be up to `LLM_MAX_TOKENS` long (default 16000),
 which leaves room for a batch with many risks,
 and a call may take up to `LLM_TIMEOUT_SECONDS` (default 300).

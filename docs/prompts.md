@@ -39,3 +39,16 @@ indemnities, warranties, insurance, confidentiality, data protection, payment, d
 LEGAL_PROMPT_VERSION=1 uv run python -m evaluation.run --split tuning --no-extraction --no-judge
 LEGAL_PROMPT_VERSION=2 uv run python -m evaluation.run --split tuning --no-extraction --no-judge
 ```
+
+## What was measured
+
+The 50 tuning contracts, 572 risky passages marked by lawyers, `nemotron-3.5-super-vl-120b` as the reviewer.
+
+| Review prompt | Pages per part | Passages some quote matches | Strict count | Risks per contract | Failed reviews |
+|---|---|---|---|---|---|
+| 1 | 10 | 34.4% | 27.6% | 21 | 2 |
+| 2 | 10 | 66.6% | 54.7% | 56 | 0 |
+
+The strict count credits a risk with one passage only, although lawyers often mark one clause under two types. On the
+contracts finished so far, 5-page parts find more again, and 5 is the default. **These are the contracts the prompt was
+chosen on.** The number to quote is the one on the other 460.

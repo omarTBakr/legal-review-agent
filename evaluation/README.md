@@ -458,10 +458,7 @@ Read these before quoting any number.
     "liability is unlimited" about the wrong clause scores a hit on recall.
     `anchor_hit` is the check against that, and it is reported separately rather
     than folded in.
-14. **The batches are enormous and the suite does not isolate that.** At
-    `LEGAL_PAGES_PER_BATCH=30` and 2,500-character pages, one batch is ~75,000
-    characters — the 338,000-character contract in the default sample becomes 5
-    batches, each asking the model to find every risk in 30 pages inside one
-    16,000-token reply. Recall almost certainly falls with contract length, and
-    the strata make that visible in `reviews.jsonl` but no reported metric breaks
-    recall down by batch count. It should.
+14. **Contract length still matters.** Parts used to be 30 pages, about 75,000
+    characters, and recall fell sharply on long contracts. They are 5 pages now,
+    chosen on the 50 tuning contracts ([docs/prompts.md](../docs/prompts.md)).
+    No reported metric breaks recall down by length yet. It should.

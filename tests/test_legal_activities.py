@@ -213,30 +213,34 @@ async def test_analyze_batch_rejects_advice_with_no_summary(env, llm):
         )
 
 
-async def test_analyze_batch_rejects_a_risk_with_missing_quality_fields(env, llm):
-    """
-    A finding without the complete quality contract must fail the batch.
-    """
-    llm.script(
-        PromptName.LEGAL_ADVICE,
-        {
-            "summary": "ok",
-            "key_risks": [
-                {
-                    "description": "unlimited liability",
-                    "severity": "critical",
-                    "quote": "x",
-                    "page": 1,
-                    "confidence": 0.8,
-                    "category": "liability",
-                    "recommended_action": "Negotiate a cap.",
-                },
-                {"description": "d", "severity": "apocalyptic"},
-            ],
-        },
+GOOD_RISK = {
+    "description": "unlimited liability",
+    "severity": "critical",
+    "quote": "x",
+    "page": 1,
+    "confidence": 0.8,
+    "category": "liability",
+    "recommended_action": "Negotiate a cap.",
+}
+BAD_RISK = {"description": "d", "severity": "apocalyptic"}
+
+
+async def test_one_malformed_risk_does_not_cost_the_good_ones(env, llm):
+    llm.script(PromptName.LEGAL_ADVICE, {"summary": "ok", "key_risks": [GOOD_RISK, BAD_RISK]})
+
+    result = await env.run(
+        analyze_batch,
+        AnalyzeBatchInput(task_id="t1", pdf_key="contract.pdf", batch=BATCH, batch_count=1),
     )
 
-    with pytest.raises(LLMResponseError, match="unusable"):
+    assert [risk.description for risk in result.advice.key_risks] == ["unlimited liability"]
+    assert result.advice.malformed_risks == 1
+
+
+async def test_a_reply_that_is_mostly_malformed_is_asked_for_again(env, llm):
+    llm.script(PromptName.LEGAL_ADVICE, {"summary": "ok", "key_risks": [GOOD_RISK, BAD_RISK, BAD_RISK]})
+
+    with pytest.raises(LLMResponseError, match="2 of 3 risks are malformed"):
         await env.run(
             analyze_batch,
             AnalyzeBatchInput(task_id="t1", pdf_key="contract.pdf", batch=BATCH, batch_count=1),

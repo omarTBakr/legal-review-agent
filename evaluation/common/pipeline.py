@@ -59,6 +59,7 @@ class ReviewResult:
             "document": self.document,
             "error": self.error,
             "retries": self.retries,
+            "malformed_risks": self.advice.malformed_risks,
             "summary": self.advice.summary,
             "needs_human": self.advice.needs_human,
             "question": self.advice.question,
