@@ -1,0 +1,44 @@
+@startuml
+!include ../_style.iuml
+title Epic 4 — Running and measuring the service
+
+rectangle "Running and measuring the service" {
+  card US4_1 [
+    **US-4.1  Survive a restart**
+    As an //operator//, I want a review to continue after a worker or the API restarts,
+    so that no work is lost.
+    ----
+    * Temporal keeps the state. Captured histories are replayed in the tests before a change is merged.
+  ]
+  card US4_2 [
+    **US-4.2  Choose the model**
+    As an //operator//, I want to use OpenRouter, NVIDIA or a local Ollama,
+    so that I can decide on cost and on where contracts go.
+    ----
+    * One setting changes it. No other code knows which provider is used.
+  ]
+  card US4_3 [
+    **US-4.3  Keep strangers out**
+    As an //operator//, I want every endpoint to need a key,
+    so that reaching the port is not enough.
+    ----
+    * An open API says so in the log when it starts.
+  ]
+  card US4_4 [
+    **US-4.4  Turn a PDF into Markdown**
+    As a //script//, I want to send one PDF and get Markdown,
+    so that I can use the parser without a review.
+  ]
+  card US4_5 [
+    **US-4.5  Know if a change helped**
+    As a //developer//, I want to measure the review against annotated contracts,
+    so that a prompt is changed on evidence.
+    ----
+    * Every prompt keeps its old versions, so two can be compared on the same contracts.
+  ]
+}
+US4_1 -[hidden]down- US4_2
+US4_2 -[hidden]down- US4_3
+US4_3 -[hidden]down- US4_4
+US4_4 -[hidden]down- US4_5
+@enduml

@@ -1,6 +1,7 @@
-# The database: vectors of the contracts' clauses.
+# The database: vectors of the contracts' clauses. And the reranker, which is optional.
 #
-#   docker compose up -d --wait     start it, and wait until it is ready
+#   docker compose up -d --wait                    start the database
+#   docker compose --profile rerank up -d --wait   and the reranker (RERANKER_ENABLED=true)
 #   uv run alembic upgrade head     create or update the tables
 #
 # Bound to this machine only, on 5434 so a PostgreSQL you already run keeps 5432.
@@ -25,5 +26,33 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # A cross-encoder that reads each found clause next to the question. The model,
+  # BAAI/bge-reranker-v2-m3, is about 640 MB, downloaded on the first start, and
+  # takes about 1 GB of memory. With it off or down, search keeps its own order.
+  reranker:
+    image: ${RERANKER_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-b11749}
+    profiles: [rerank]
+    environment:
+      LLAMA_CACHE: /models
+    # a question and a clause have to fit in one slot (-c / -np) and one batch (-ub)
+    command: >-
+      -hf gpustack/bge-reranker-v2-m3-GGUF:Q8_0
+      --reranking --embedding --pooling rank
+      --host 0.0.0.0 --port 8080
+      -c 8192 -np 4 -b 2048 -ub 2048
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:${RERANKER_PORT:-8083}:8080"
+    volumes:
+      - reranker_models:/models
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 120s
+    restart: unless-stopped
+
 volumes:
   postgres:
+  reranker_models:

@@ -1,0 +1,54 @@
+@startuml
+!include ../_style.iuml
+title Asking the chat — POST /projects/{id}/reviews/{task_id}/chat/stream
+autonumber
+
+actor Lawyer
+box "presentation" #EEF3FB
+  participant "routes/chat.py\nask_streaming" as Route
+end box
+box "business" #F1F8EE
+  participant "use_cases/chat" as UC
+  participant "chat/agent\nanswer_with_tools" as Agent
+  participant "chat/tools\nToolbox" as Tools
+  participant "search/project\nfind_clauses" as Search
+end box
+box "data" #FDF4E8
+  participant "storage" as S3
+  participant "clients/llm" as LLM
+  participant "clients/embedder\ndatabase/chunk_store" as Index
+end box
+
+Lawyer -> Route : question
+Route -> UC : prepare_question
+UC -> S3 : the review record, its advice and text, the thread
+UC --> Route : Asked, or 400, 404, 409
+note over Route : From here on the reply is a stream,\nso a failure is an "error" event.
+Route -> UC : answer_question
+UC -> Agent : opening messages, tools for this project only
+loop at most 4 rounds
+  Agent -> LLM : converse(messages, tools)
+  LLM --> Agent : text, or tool calls
+  loop each call, at most 5
+    Agent --> Lawyer : event: status
+    Agent -> Tools : run(call)
+    alt search_contracts
+      Tools -> Search : find_clauses
+      Search -> Index : by meaning and by words, merged
+      note right of Search : No database or no embedding\nmodel: by words only.
+    else read_page, list_risks, compare_rounds
+      Tools -> S3 : stored text and advice
+    else look_up_playbook
+      Tools -> Tools : positions.toml
+    end
+    Tools --> Agent : text, label, pages read
+    Agent --> Lawyer : event: step
+  end
+end
+Agent --> Lawyer : event: delta, the answer as it is written
+note over Agent : An answer that looked nothing up is sent back once.\nAfter the last round the tools are taken away.
+Route -> UC : store_turn
+UC -> UC : citations = pages named and really read;\nthe others are flagged
+UC -> S3 : append_turn
+Route --> Lawyer : event: turn
+@enduml

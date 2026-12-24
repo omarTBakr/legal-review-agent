@@ -18,11 +18,11 @@ the escalation threshold off the wrong number. The claimed value is kept in
 import asyncio
 from dataclasses import dataclass
 
+from data.clients.llm.interface import LLMInterface
 from evaluation.common.prompts import JUDGE_PROMPT
 from evaluation.common.retry import with_backoff
-from interfaces.llm.interface import LLMInterface
-from schemas.key_risk import KeyRisk
-from utils.logger import get_logger
+from shared.logger import get_logger
+from shared.schemas.key_risk import KeyRisk
 
 logger = get_logger(__name__)
 

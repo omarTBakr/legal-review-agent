@@ -74,6 +74,7 @@ cp .env.example .env
 | `LEGAL_TASK_QUEUE` | Task queue for the legal review (default `legal_advice_queue`) |
 | `LEGAL_MAX_CONCURRENT_PDFS` | Documents in flight at once within one review, and model calls too (default `10`) |
 | `LEGAL_PAGES_PER_BATCH` | Pages per model call (default `5`). Smaller parts find more risks and cost more calls: see [prompts.md](prompts.md) |
+| `LEGAL_SECOND_LOOK` | Read the clauses no risk was quoted from a second time (default `true`) |
 | `LEGAL_MAX_PDFS` | Most documents accepted in one request (default `20`) |
 | `HUMAN_INPUT_TIMEOUT_SECONDS` | How long a document waits for an answer before finishing unreviewed (default `3600`) |
 | `SMTP_HOST` | Mail server the report is sent through; empty means no report is emailed |
@@ -110,7 +111,7 @@ all pointed at the same Temporal server.
 ```bash
 temporal server start-dev                       # 1. Temporal
 uv run worker.py                                # 2. PDF worker
-uv run python -m workers.legal_advice_worker    # 3. legal review worker
+uv run python -m business.workers.legal_advice_worker    # 3. legal review worker
 uv run main.py                                  # 4. API and browser UI
 uv run --directory voice main.py                # 5. voice service, for chat
 ```
@@ -135,8 +136,8 @@ network a Docker Compose Temporal stack runs on, and reaches Temporal there as
 `temporal:7233`:
 
 ```bash
-docker compose -f workers/process_pdf_worker/Docker/docker-compose.yml up -d --build
-docker compose -f workers/legal_advice_worker/Docker/docker-compose.yml up -d --build
+docker compose -f business/workers/process_pdf_worker/Docker/docker-compose.yml up -d --build
+docker compose -f business/workers/legal_advice_worker/Docker/docker-compose.yml up -d --build
 RUN_WORKER_IN_API=false uv run main.py
 ```
 
@@ -163,7 +164,7 @@ with a 202 and the task simply stays `processing` until a worker appears.
 ### Browser UI
 
 `http://127.0.0.1:8000/` opens a UI for the legal review pipeline (see
-[Demo](demo.md#demo)). It lives in `ui/` as plain HTML, CSS and
+[Demo](demo.md#demo)). It lives in `presentation/ui/` as plain HTML, CSS and
 JavaScript with no build step, and the API serves it at `/ui`. Upload several
 PDFs, watch each document's progress, answer the model's questions as they
 come up, and read each document's results as soon as it finishes, without

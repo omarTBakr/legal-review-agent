@@ -1,0 +1,42 @@
+@startuml
+!include ../_style.iuml
+title Epic 3 — Asking questions, typed or spoken
+
+rectangle "Asking questions" {
+  card US3_1 [
+    **US-3.1  Ask about a project's contracts**
+    As a //lawyer//, I want to ask a question in my own words,
+    so that I do not have to search every contract myself.
+    ----
+    * The answer is based on what was looked up, and names the pages.
+    * A page that is named but was never read is flagged.
+    * Only documents of this project can be reached.
+  ]
+  card US3_2 [
+    **US-3.2  See what is being looked up**
+    As a //lawyer//, I want to see each lookup while I wait,
+    so that I know where the answer comes from.
+    ----
+    * The answer is streamed, with a line for each lookup.
+    * At most 4 rounds of 5 lookups; then the model has to answer.
+  ]
+  card US3_3 [
+    **US-3.3  Know our usual position**
+    As a //lawyer//, I want the chat to use our playbook,
+    so that I know what to ask for instead.
+    ----
+    * Positions are examples, and an answer that uses one says that no lawyer has checked it.
+  ]
+  card US3_4 [
+    **US-3.4  Speak and listen**
+    As a //lawyer//, I want to ask by voice and hear the answer,
+    so that I can work away from the keyboard.
+    ----
+    * Each word is highlighted as it is read.
+    * Recordings are kept beside the thread, and that can be switched off.
+  ]
+}
+US3_1 -[hidden]down- US3_2
+US3_2 -[hidden]down- US3_3
+US3_3 -[hidden]down- US3_4
+@enduml

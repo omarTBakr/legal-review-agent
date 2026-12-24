@@ -1,0 +1,83 @@
+@startuml
+!include ../_style.iuml
+title Whole system — the tiers, and what each package depends on
+
+package "presentation" #EEF3FB {
+  class "ui/" as UI <<static files>>
+  class "app" as App <<module>>
+  class "routes" as Routes <<package>>
+  class "responses" as Responses <<package>>
+  class "auth, http_errors" as Http <<modules>>
+}
+package "business" #F1F8EE {
+  class "use_cases" as UC <<package>>
+  class "workflows" as WF <<package>>
+  class "activities" as Act <<package>>
+  class "workers" as Workers <<package>>
+  class "chat" as Chat <<package>>
+  class "review" as Review <<package>>
+  class "search" as Search <<package>>
+  class "documents" as Docs <<package>>
+  class "prompts" as Prompts <<package>>
+  class "playbook" as Playbook <<package>>
+}
+package "data" #FDF4E8 {
+  class "storage" as Storage <<package>>
+  class "database" as DB <<package>>
+  class "clients" as Clients <<package>> {
+    llm, voice
+    embedder, mailer
+    temporal_client
+  }
+}
+package "shared" #F5F5F5 {
+  class "schemas, enums, exceptions" as Types <<packages>>
+  class "config, logger, tracing" as Base <<modules>>
+}
+
+UI ..> Routes : HTTP
+App ..> Routes
+App ..> Http
+App ..> Workers : only with RUN_WORKER_IN_API
+Routes ..> Responses
+Routes ..> Http
+Routes ..> UC
+UC ..> WF
+UC ..> Chat
+UC ..> Review
+UC ..> Docs
+UC ..> Storage
+UC ..> DB
+UC ..> Clients
+Workers ..> WF
+Workers ..> Act
+WF ..> Act
+Act ..> Docs
+Act ..> Review
+Act ..> Search
+Act ..> Prompts
+Act ..> Storage
+Act ..> Clients
+Chat ..> Search
+Chat ..> Playbook
+Chat ..> Review
+Chat ..> Clients
+Search ..> DB
+Search ..> Docs
+Search ..> Review
+Review ..> Docs
+Review ..> Storage
+Docs ..> Storage
+Playbook ..> Search
+Chat ..> Docs
+Chat ..> Prompts
+Chat ..> Storage
+UC ..> Prompts
+UC ..> Search
+Workers ..> Clients
+Search ..> Clients
+Storage -[hidden]down- Types
+Clients -[hidden]down- Base
+data ..> shared
+note bottom of shared : Every tier uses shared, and shared uses none.\nThose arrows are left out, except one.
+@enduml

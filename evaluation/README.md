@@ -79,7 +79,7 @@ weights, different quantisation, different machine — while the same id on one
 provider is the clash it exists to catch.
 
 Nothing here is imported by the service. The suite calls the product's own
-parser, batching, prompts, `LegalAdvice.from_model` and `utils/evidence.py`, so a
+parser, batching, prompts, `LegalAdvice.from_model` and `business/review/evidence.py`, so a
 new version of the review prompt moves the numbers. It is not a second copy of
 the pipeline that quietly stopped matching.
 
@@ -160,7 +160,7 @@ all 41; the overall F1 is only comparable between runs that used the same set.
 
 ### 1b — risk recall, the product metric
 
-The *real* review runs — parse, batch, `prompts/legal_advice_v2.py`, merge,
+The *real* review runs — parse, batch, `business/prompts/legal_advice_v2.py`, merge,
 `verify_risks` — and then: of the CUAD spans in the risky categories, how many did
 some risk's quote cover at Jaccard ≥ 0.5?
 

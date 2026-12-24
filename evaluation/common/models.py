@@ -10,8 +10,8 @@ One table rather than a chain of ifs, so a provider added to the enum and not
 here fails loudly at the KeyError instead of quietly reporting OpenRouter's.
 """
 
-from enums.LLMProvider import LLMProvider
-from utils.config import Settings
+from shared.config import Settings
+from shared.enums.LLMProvider import LLMProvider
 
 #: provider -> (the settings field holding its model id, the variable that set it)
 REVIEWER_FIELDS = {

@@ -319,15 +319,18 @@ a human, and the advice for documents that have already finished:
 ```
 
 `status` is `awaiting_human` while at least one question is open, otherwise
-`processing`. A document's state is `processing`, `awaiting_human` or
-`completed`. Severities are `low`, `medium`, `high` and `critical`.
+`processing`. A document's state is `processing`, `awaiting_human`,
+`completed` or `failed`. Severities are `low`, `medium`, `high` and `critical`.
 Each risk carries the `quote` it rests on and the `page` it is on;
 `quote_verified` says whether that quote was found in the document (see
-[Legal review](how_it_works.md#legal-review)). `review_decision` is `auto_approved`, `human_approved` or `unreviewed_timeout`,
+[Legal review](how_it_works.md#legal-review)). `position` is the playbook's
+example position on that kind of clause (`title`, `prefer`, `fallback`, `notice`), or
+`null`. Each document also has `error` (why it could not be reviewed, else empty),
+`unread_pages`, `missing_attachments` and `malformed_risks`. `review_decision` is `auto_approved`, `human_approved` or `unreviewed_timeout`,
 and `needs_attention` is true for advice nobody answered in time.
 
 `group` is one of ten fixed headings worked out from `category`, which is the
-model's own words (`utils/risk_groups.py`); the UI lists long reviews under them.
+model's own words (`shared/risk_groups.py`); the UI lists long reviews under them.
 
 Once every document is done, `status` is `completed`, `documents` becomes the
 list of advice in the order the documents were submitted, and
@@ -415,9 +418,9 @@ clip was never kept.
 | `503` | Temporal is unreachable (`TemporalConnectionError`), a running workflow could not be queried, or the voice service is down (`VoiceUnavailableError`) |
 | `500` | The workflow failed, or anything else |
 
-The PDF workflow returns a `ProcessPdfResult` (`schemas/process_pdf_result.py`),
+The PDF workflow returns a `ProcessPdfResult` (`shared/schemas/process_pdf_result.py`),
 which both `/process` endpoints pass straight through; the legal review returns
-a `LegalReviewResult` (`schemas/legal_review.py`). `workflow_id` is what you look
+a `LegalReviewResult` (`shared/schemas/legal_review.py`). `workflow_id` is what you look
 up in the Temporal UI.
 
 ### Task ids
@@ -462,7 +465,7 @@ curl -H "X-API-Key: $API_KEY" http://localhost:8000/projects
   `401` raises an inline form rather than a modal dialog.
 - The dependency hangs off the routers in `main.py` rather than off each route,
   so an endpoint added later is covered by having been added at all.
-  `tests/test_auth.py` walks the app's own OpenAPI schema and asserts every
+  `tests/presentation/test_auth.py` walks the app's own OpenAPI schema and asserts every
   operation answers `401` without the key.
 - The comparison is `hmac.compare_digest`: `==` returns as soon as two bytes
   differ, and how long it took says how much of the key was right.

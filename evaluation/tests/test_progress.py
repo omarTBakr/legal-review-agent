@@ -9,7 +9,7 @@ import pytest
 from evaluation.common.progress import read_jsonl, run_saved
 from evaluation.common.retry import as_the_product_retries
 from evaluation.run import check_same_run
-from exceptions.llm import LLMResponseError
+from shared.exceptions.llm import LLMResponseError
 
 
 @dataclass
@@ -92,6 +92,10 @@ def test_a_run_is_not_continued_with_another_model(tmp_path):
             openrouter_model=model,
             llm_temperature=0.2,
             legal_pages_per_batch=30,
+            legal_second_look=True,
+            legal_second_look_version=0,
+            legal_citation_tries=2,
+            legal_citation_look_up=True,
             legal_prompt_version=0,
             nvidia_think=False,
             ollama_think=False,

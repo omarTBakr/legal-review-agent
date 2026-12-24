@@ -1,0 +1,43 @@
+@startuml
+!include ../_style.iuml
+title Reviewing contracts
+left to right direction
+
+actor Lawyer
+rectangle "business/use_cases/legal_reviews.py" {
+  usecase "Submit a review\n(submit_review)" as Submit
+  usecase "Follow it\n(review_state)" as Follow
+  usecase "Answer a question\n(answer_reviewer)" as Answer
+  usecase "Cancel it\n(cancel_review)" as Cancel
+  usecase "Get the marked-up PDF\n(annotated_pdf)" as Annotate
+}
+rectangle "inside a submission" {
+  usecase "Check and store the PDFs" as Store
+  usecase "Claim the Idempotency-Key" as Claim
+  usecase "Record it in a project" as Record
+}
+rectangle "LegalReviewWorkflow" {
+  usecase "Find and check risks" as Risks
+  usecase "Revise the advice" as Revise
+  usecase "Index for the chat" as Index
+  usecase "E-mail the report" as Email
+}
+actor "Language model" as LLM <<service>>
+actor "Mail server" as Mail <<service>>
+
+Lawyer --> Submit
+Lawyer --> Follow
+Lawyer --> Answer
+Lawyer --> Cancel
+Lawyer --> Annotate
+Submit ..> Store : <<include>>
+Claim ..> Submit : <<extend>>
+Record ..> Submit : <<extend>>
+Submit ..> Risks : starts
+Answer ..> Revise : signals
+Index ..> Risks : <<extend>>
+Email ..> Risks : <<extend>>
+Risks --> LLM
+Revise --> LLM
+Email --> Mail
+@enduml

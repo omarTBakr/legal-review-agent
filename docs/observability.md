@@ -29,7 +29,7 @@ Restart the API and the legal review worker: both send traces.
 
 | Trace | Contains |
 |---|---|
-| **legal review**, one per task | `analyze_batch` per batch of pages, `merge_advice`, `human_followup`; each with its model call |
+| **legal review**, one per task | `analyze_batch` per batch of pages, `merge_advice`, `second_look`, `human_followup`; each with its model call |
 | **chat**, one per question | the model call, with the time to the first word when the answer is streamed |
 
 - Each `analyze_batch` step names the prompt version it used.
@@ -49,9 +49,9 @@ The name of the document is recorded either way.
 
 ## How it works
 
-- `interfaces/llm/traced.py` wraps whichever provider is configured, so no provider knows about tracing.
+- `data/clients/llm/traced.py` wraps whichever provider is configured, so no provider knows about tracing.
 - One review runs in several activities, and possibly several workers. The trace id is derived from the task id
-  (`utils/tracing.py`), so every process arrives at the same one.
+  (`shared/tracing.py`), so every process arrives at the same one.
 - Langfuse sends in the background. If it can't be reached, the review carries on.
 
-Tests: `tests/test_tracing.py`.
+Tests: `tests/shared/test_tracing.py`.

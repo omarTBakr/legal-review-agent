@@ -1,0 +1,65 @@
+@startuml
+!include ../_style.iuml
+title The review itself — LegalReviewWorkflow
+autonumber
+
+actor Lawyer
+box "presentation" #EEF3FB
+  participant "routes/legal.py" as Route
+end box
+participant "Temporal" as T
+box "business" #F1F8EE
+  participant "LegalReviewWorkflow" as WF
+  participant "activities" as Act
+  participant "review/evidence\nreview/merge_risks" as Rules
+end box
+box "data" #FDF4E8
+  participant "clients/llm" as LLM
+  participant "storage" as S3
+  participant "database/chunk_store" as DB
+  participant "clients/mailer" as Mail
+end box
+
+T -> WF : run(LegalReviewInput)
+loop each document, LEGAL_MAX_CONCURRENT_PDFS at once
+  WF -> Act : download_pdf
+  Act -> S3 : read the PDF
+  WF -> Act : split_pages
+  Act -> S3 : store the Markdown
+  par beside the review
+    WF -> Act : index_document (project documents only)
+    Act -> DB : clauses and their vectors
+  else
+    loop each batch, 4 at once
+      WF -> Act : analyze_batch
+      Act -> S3 : read the Markdown
+      Act -> LLM : complete_json(LEGAL_ADVICE)\nwith the definitions it needs
+      Act -> Rules : verify_risks: is each quote on its page?
+    end
+    WF -> Act : merge_advice
+    Act -> Rules : merge the risks, in code
+    Act -> LLM : the summary only, and only for several batches
+  end
+  WF -> Act : second_look
+  Act -> S3 : read the Markdown
+  Act -> Rules : which clauses did no risk quote?\nwhich facts are missing?
+  Act -> LLM : complete_json(SECOND_LOOK), those clauses only
+  opt a fact is missing from the document
+    note over WF : gives its slot back while it waits
+    Lawyer -> Route : POST /legal/{task_id}/respond
+    Route -> T : signal human_response\n(through answer_reviewer)
+    T -> WF : the answer
+    WF -> Act : human_followup
+    Act -> LLM : complete_json(HUMAN_FOLLOWUP)
+    note over WF : no answer in time: the draft is kept,\nmarked unreviewed_timeout
+  end
+  WF -> Act : upload_advice
+  Act -> S3 : <document>.advice.json
+  WF -> Act : cleanup_scratch, also after a failure
+end
+opt an address was given
+  WF -> Act : send_report
+  Act -> Mail : send_email
+end
+WF --> T : LegalReviewResult
+@enduml

@@ -1,0 +1,57 @@
+@startuml
+!include ../_style.iuml
+title Submitting a review — POST /legal
+autonumber
+
+actor Lawyer
+box "presentation" #EEF3FB
+  participant "routes/legal.py\nsubmit" as Route
+  participant "http_errors" as Errors
+end box
+box "business" #F1F8EE
+  participant "use_cases/legal_reviews\nsubmit_review" as UC
+  participant "use_cases/idempotency" as Idem
+  participant "documents/store_upload" as Upload
+end box
+box "data" #FDF4E8
+  participant "database/\nsubmission_claims" as Claims
+  participant "storage/projects" as Projects
+  participant "storage/s3" as S3
+  participant "clients/\ntemporal_client" as TC
+end box
+
+Lawyer -> Route : files, project_id, email, supersedes,\nIdempotency-Key
+note over Route : require_api_key ran first
+Route -> UC : submit_review(...)
+UC -> UC : more than LEGAL_MAX_PDFS?
+opt project_id given
+  UC -> Projects : get_project
+  Projects --> UC : Project, or NotFoundError -> 404
+end
+UC -> Idem : claim_submission(key, files, values)
+opt a key was sent
+  Idem -> Claims : claim(key, fingerprint)
+  Claims --> Idem : SubmissionClaim, or IdempotencyConflict -> 409
+end
+alt the key was used for the same request
+  UC --> Route : what that request submitted
+else a new request
+  group released_on_failure: a failure gives the claim back
+    UC -> Upload : store_uploads
+    Upload -> Upload : check name and %PDF-, stream to disk, count bytes
+    Upload -> S3 : upload_s3_file, for each document
+    note right of Upload : If one document fails, those\nalready stored are deleted.
+    Upload --> UC : task_id, pdf_keys
+    UC -> TC : start LegalReviewWorkflow\n(keys only, never the PDFs)
+    opt in a project
+      UC -> Projects : record_review
+    end
+    opt a key was sent
+      UC -> Claims : complete
+    end
+  end
+  UC --> Route : SubmittedReview
+end
+Route --> Lawyer : 202, task_id
+note over Route, Errors : Any error of ours raised below is turned\ninto its status code by http_errors.
+@enduml
