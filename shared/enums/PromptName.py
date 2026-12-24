@@ -6,6 +6,7 @@ class PromptName(Enum):
 
     LEGAL_ADVICE = "legal_advice"
     MERGE_ADVICE = "merge_advice"
+    SECOND_LOOK = "second_look"
     HUMAN_FOLLOWUP = "human_followup"
     REVIEW_CHAT = "review_chat"
     PROJECT_CHAT = "project_chat"

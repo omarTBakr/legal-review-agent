@@ -994,6 +994,21 @@ textarea {
   font-style: italic;
 }
 
+.position {
+  margin-top: 8px;
+  font-size: 0.9rem;
+}
+
+.position summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.position p {
+  margin: 6px 0 0;
+}
+
 .evidence figcaption {
   display: flex;
   flex-wrap: wrap;

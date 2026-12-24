@@ -348,6 +348,7 @@ def check_same_run(results_dir: Path, settings) -> None:
         "pages_per_batch": settings.legal_pages_per_batch,
         "prompts": hashlib.sha256((review.system + merge.system).encode()).hexdigest()[:16],
         "prompt_versions": [review.label, merge.label],
+        "second_look": get_prompt(PromptName.SECOND_LOOK).label if settings.legal_second_look else "",
     }
     path = results_dir / "run.json"
 

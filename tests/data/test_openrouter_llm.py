@@ -23,6 +23,7 @@ PROMPT_VARS = {
     "batch_label": "pages 1-2",
     "batch_number": 1,
     "batch_count": 3,
+    "definitions": "none",
     "markdown": "Clause 1. The supplier shall...",
 }
 
@@ -185,6 +186,15 @@ async def test_complete_json_parses_the_reply(settings):
     llm = client_returning(lambda request: reply('```json\n{"summary": "ok"}\n```'), settings)
 
     assert await llm.complete_json(get_prompt(PromptName.LEGAL_ADVICE), **PROMPT_VARS) == {"summary": "ok"}
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_a_refused_key_is_a_configuration_error(settings, status):
+    """Not retried by LLMRetryPolicy: the same key would be refused again."""
+    llm = client_returning(lambda request: httpx.Response(status, text="invalid api key"), settings)
+
+    with pytest.raises(LLMConfigurationError, match="refused the API key"):
+        await llm.complete(get_prompt(PromptName.LEGAL_ADVICE), **PROMPT_VARS)
 
 
 async def test_a_429_is_a_rate_limit_error(settings):

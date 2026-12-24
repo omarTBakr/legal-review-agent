@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 
 from temporalio import activity
 
@@ -31,6 +32,9 @@ async def split_pages(payload: SplitPagesInput) -> SplitPagesOutput:
     md_key = await _store_markdown(payload, batches)
 
     activity.logger.info("[task %s] %s: %d pages -> %d batches", payload.task_id, payload.pdf_key, len(pages), len(batches))
+
+    if payload.text_in_bucket and md_key:
+        batches = [replace(batch, markdown="") for batch in batches]
 
     return SplitPagesOutput(batches=batches, page_count=len(pages), md_key=md_key)
 

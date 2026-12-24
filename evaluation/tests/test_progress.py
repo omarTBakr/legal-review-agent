@@ -92,6 +92,7 @@ def test_a_run_is_not_continued_with_another_model(tmp_path):
             openrouter_model=model,
             llm_temperature=0.2,
             legal_pages_per_batch=30,
+            legal_second_look=True,
             legal_prompt_version=0,
             nvidia_think=False,
             ollama_think=False,

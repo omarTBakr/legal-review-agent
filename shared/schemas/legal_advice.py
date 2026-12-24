@@ -26,6 +26,12 @@ class LegalAdvice:
     # a number rather than discarded silently: "we found three risks" and "we
     # found three and lost one" are different claims about a document
     malformed_risks: int = 0
+    # pages the model could not be made to review, such as "pages 6-10"
+    unread_pages: list[str] = field(default_factory=list)
+    # exhibits and schedules the document refers to and does not contain
+    missing_attachments: list[str] = field(default_factory=list)
+    # why there is no review of this document; empty when there is one
+    error: str = ""
 
     @classmethod
     def from_model(cls, raw: dict) -> "LegalAdvice":

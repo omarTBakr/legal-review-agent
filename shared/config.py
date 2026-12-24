@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     # 50 CUAD contracts: smaller parts find more, see docs/prompts.md
     legal_pages_per_batch: int = Field(5, description="Pages per LLM call")
     legal_prompt_version: int = Field(0, description="Which version of the review prompt to use; 0 is the newest")
+    legal_second_look: bool = Field(True, description="Read the clauses no risk was quoted from a second time")
     legal_max_pdfs: int = Field(20, description="Most PDFs accepted in one request")
     max_upload_bytes: int = Field(25 * 1024 * 1024, description="Largest single PDF the service accepts")
     max_request_bytes: int = Field(100 * 1024 * 1024, description="Largest total upload in one request")

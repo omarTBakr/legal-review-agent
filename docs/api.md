@@ -319,11 +319,14 @@ a human, and the advice for documents that have already finished:
 ```
 
 `status` is `awaiting_human` while at least one question is open, otherwise
-`processing`. A document's state is `processing`, `awaiting_human` or
-`completed`. Severities are `low`, `medium`, `high` and `critical`.
+`processing`. A document's state is `processing`, `awaiting_human`,
+`completed` or `failed`. Severities are `low`, `medium`, `high` and `critical`.
 Each risk carries the `quote` it rests on and the `page` it is on;
 `quote_verified` says whether that quote was found in the document (see
-[Legal review](how_it_works.md#legal-review)). `review_decision` is `auto_approved`, `human_approved` or `unreviewed_timeout`,
+[Legal review](how_it_works.md#legal-review)). `position` is the playbook's
+example position on that kind of clause (`title`, `prefer`, `fallback`, `notice`), or
+`null`. Each document also has `error` (why it could not be reviewed, else empty),
+`unread_pages`, `missing_attachments` and `malformed_risks`. `review_decision` is `auto_approved`, `human_approved` or `unreviewed_timeout`,
 and `needs_attention` is true for advice nobody answered in time.
 
 `group` is one of ten fixed headings worked out from `category`, which is the

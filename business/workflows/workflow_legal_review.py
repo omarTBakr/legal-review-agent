@@ -2,7 +2,7 @@ import asyncio
 from datetime import timedelta
 
 from temporalio import workflow
-from temporalio.exceptions import ActivityError
+from temporalio.exceptions import ActivityError, is_cancelled_exception
 
 # The workflow sandbox re-imports this module; anything doing real I/O at import
 # time has to be passed through rather than re-executed inside the sandbox.
@@ -13,6 +13,7 @@ with workflow.unsafe.imports_passed_through():
     from business.activities.human_followup import human_followup
     from business.activities.index_document import index_document
     from business.activities.merge_advice import merge_advice
+    from business.activities.second_look import second_look
     from business.activities.send_report import send_report
     from business.activities.split_pages import split_pages
     from business.activities.upload_advice import upload_advice
@@ -30,16 +31,19 @@ with workflow.unsafe.imports_passed_through():
     from shared.schemas.legal_advice import LegalAdvice
     from shared.schemas.legal_review import DocumentAdvice, LegalReviewInput, LegalReviewResult
     from shared.schemas.merge_advice import MergeAdviceInput
+    from shared.schemas.second_look import SecondLookInput
     from shared.schemas.send_report import SendReportInput
-    from shared.schemas.split_pages import SplitPagesInput
+    from shared.schemas.split_pages import SplitPagesInput, SplitPagesOutput
     from shared.schemas.upload_advice import UploadAdviceInput
 
 STORAGE_TIMEOUT = timedelta(minutes=1)
 # embedding a contract of several hundred clauses on a busy GPU takes minutes
 INDEX_TIMEOUT = timedelta(minutes=10)
 SPLIT_TIMEOUT = timedelta(minutes=10)
-# a model call is slow and the policy already backs off; leave room for retries
-LLM_TIMEOUT = timedelta(minutes=10)
+# longer than OLLAMA_TIMEOUT_SECONDS, so a slow local model fails with its own error
+LLM_TIMEOUT = timedelta(minutes=20)
+# several model calls, four at a time
+SECOND_LOOK_TIMEOUT = timedelta(minutes=40)
 EMAIL_TIMEOUT = timedelta(minutes=2)
 # batches of one document sent to the model together
 PARALLEL_BATCHES = 4
@@ -66,6 +70,8 @@ class LegalReviewWorkflow:
         self._progress: dict[str, str] = {}
         # pdf_key -> finished advice, in the order documents finished
         self._finished: dict[str, DocumentAdvice] = {}
+        # pdf_key -> why a document could not be reviewed
+        self._failures: dict[str, ActivityError] = {}
         # model calls in flight across all documents; sized when the run starts
         self._calls = asyncio.Semaphore(1)
 
@@ -82,6 +88,10 @@ class LegalReviewWorkflow:
             self._progress[pdf_key] = TaskStatus.PROCESSING.value
 
         documents = await asyncio.gather(*(self._review_one(payload, key, gate) for key in payload.pdf_keys))
+
+        if self._failures and len(self._failures) == len(documents):
+            # nothing was reviewed, which is a failed review and not a finished one
+            raise next(iter(self._failures.values()))
 
         workflow.logger.info("[task %s] finished %d document(s)", payload.task_id, len(documents))
 
@@ -125,10 +135,28 @@ class LegalReviewWorkflow:
 
         try:
             return await self._review(payload, pdf_key, gate, local_files)
+        except ActivityError as exc:
+            # one unreadable PDF must not cost the others their review; behind a
+            # patch because the run used to end here
+            if is_cancelled_exception(exc) or not workflow.patched("keep-going-v1"):
+                raise
+            return self._failed(payload, pdf_key, exc)
         finally:
             # whether it succeeded, failed or timed out, the scratch copies go:
             # the bucket has the document, the worker's disk only had it to parse
             await self._cleanup(payload, pdf_key, local_files)
+
+    def _failed(self, payload: LegalReviewInput, pdf_key: str, exc: ActivityError) -> DocumentAdvice:
+        """Records a document that could not be reviewed, and why, in place of its advice."""
+        reason = str(exc.cause or exc)
+        workflow.logger.error("[task %s] %s could not be reviewed: %s", payload.task_id, pdf_key, reason)
+
+        document = DocumentAdvice(pdf_key=pdf_key, advice=LegalAdvice(summary="", error=reason))
+        self._failures[pdf_key] = exc
+        self._finished[pdf_key] = document
+        self._progress[pdf_key] = TaskStatus.FAILED.value
+
+        return document
 
     async def _cleanup(self, payload: LegalReviewInput, pdf_key: str, paths: list[str]) -> None:
         """
@@ -174,6 +202,7 @@ class LegalReviewWorkflow:
                     local_pdf=fetched.local_path,
                     pages_per_batch=payload.pages_per_batch,
                     md_bucket=payload.bucket,
+                    text_in_bucket=workflow.patched("text-in-bucket-v1"),
                 ),
                 start_to_close_timeout=SPLIT_TIMEOUT,
                 retry_policy=ParsingRetryPolicy(),
@@ -183,7 +212,8 @@ class LegalReviewWorkflow:
             # about, the document can be searched
             indexing = asyncio.create_task(self._index(payload, pdf_key))
 
-            advice = await self._advise(payload, pdf_key, split.batches)
+            advice = await self._advise(payload, pdf_key, split)
+            advice = await self._look_again(payload, pdf_key, split.md_key, advice)
 
         if advice.needs_human:
             # waiting on a person is not work, so the slot is given back for the
@@ -236,7 +266,35 @@ class LegalReviewWorkflow:
             # the first question about it will index it instead
             workflow.logger.warning("[task %s] could not index %s", payload.task_id, pdf_key)
 
-    async def _advise(self, payload: LegalReviewInput, pdf_key: str, batches: list) -> LegalAdvice:
+    async def _look_again(self, payload: LegalReviewInput, pdf_key: str, md_key: str, advice: LegalAdvice) -> LegalAdvice:
+        """
+        Asks once more about the clauses no risk was quoted from.
+
+        Needs the stored text. A failure leaves the first reading as it is: it
+        is a complete review, and this only adds to it.
+        """
+        if not md_key or not workflow.patched("second-look-v1"):
+            return advice
+
+        try:
+            async with self._calls:
+                looked = await workflow.execute_activity(
+                    second_look,
+                    SecondLookInput(
+                        task_id=payload.task_id, pdf_key=pdf_key, advice=advice, md_key=md_key, md_bucket=payload.bucket
+                    ),
+                    start_to_close_timeout=SECOND_LOOK_TIMEOUT,
+                    retry_policy=LLMRetryPolicy(),
+                )
+        except ActivityError as exc:
+            if is_cancelled_exception(exc):
+                raise
+            workflow.logger.warning("[task %s] no second look at %s: %s", payload.task_id, pdf_key, exc.cause)
+            return advice
+
+        return looked.advice
+
+    async def _advise(self, payload: LegalReviewInput, pdf_key: str, split: SplitPagesOutput) -> LegalAdvice:
         """
         One LLM call per batch, a few at a time, then a merge.
 
@@ -245,22 +303,45 @@ class LegalReviewWorkflow:
 
         `max_concurrent_pdfs` also caps the model calls of the whole run, so ten
         long documents do not become forty calls at the same moment.
+
+        A batch that keeps failing is left out and its pages are named in the
+        advice, unless every batch failed.
         """
+        batches = split.batches
+        failures: list[ActivityError] = []
         at_once = PARALLEL_BATCHES if workflow.patched("parallel-batches-v1") else 1
         gate = asyncio.Semaphore(at_once)
 
-        async def analyse(batch) -> LegalAdvice:
-            async with gate, self._calls:
-                analysed = await workflow.execute_activity(
-                    analyze_batch,
-                    AnalyzeBatchInput(task_id=payload.task_id, pdf_key=pdf_key, batch=batch, batch_count=len(batches)),
-                    start_to_close_timeout=LLM_TIMEOUT,
-                    retry_policy=LLMRetryPolicy(),
-                )
+        async def analyse(batch) -> LegalAdvice | None:
+            try:
+                async with gate, self._calls:
+                    analysed = await workflow.execute_activity(
+                        analyze_batch,
+                        AnalyzeBatchInput(
+                            task_id=payload.task_id,
+                            pdf_key=pdf_key,
+                            batch=batch,
+                            batch_count=len(batches),
+                            # a batch that carries its own text needs no other
+                            md_key="" if batch.markdown else split.md_key,
+                            md_bucket=payload.bucket,
+                        ),
+                        start_to_close_timeout=LLM_TIMEOUT,
+                        retry_policy=LLMRetryPolicy(),
+                    )
+            except ActivityError as exc:
+                if is_cancelled_exception(exc) or not workflow.patched("keep-going-v1"):
+                    raise
+                failures.append(exc)
+                return None
             return analysed.advice
 
         # gather keeps the document's order, whichever batch finishes first
-        parts = list(await asyncio.gather(*(analyse(batch) for batch in batches)))
+        answers = await asyncio.gather(*(analyse(batch) for batch in batches))
+        parts = [answer for answer in answers if answer is not None]
+        unread = [batch.label for batch, answer in zip(batches, answers, strict=True) if answer is None]
+        if failures and not parts:
+            raise failures[0]
 
         merged = await workflow.execute_activity(
             merge_advice,
@@ -268,6 +349,8 @@ class LegalReviewWorkflow:
             start_to_close_timeout=LLM_TIMEOUT,
             retry_policy=LLMRetryPolicy(),
         )
+
+        merged.advice.unread_pages = unread
 
         return merged.advice
 
@@ -311,6 +394,11 @@ class LegalReviewWorkflow:
             start_to_close_timeout=LLM_TIMEOUT,
             retry_policy=LLMRetryPolicy(),
         )
+
+        # the model rewrites the draft; what the draft does not cover is not its to change
+        revised.advice.malformed_risks = advice.malformed_risks
+        revised.advice.unread_pages = advice.unread_pages
+        revised.advice.missing_attachments = advice.missing_attachments
 
         return revised.advice
 

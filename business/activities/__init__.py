@@ -14,6 +14,7 @@ from business.activities.human_followup import human_followup
 from business.activities.index_document import index_document
 from business.activities.merge_advice import merge_advice
 from business.activities.parse_pdf import parse_pdf
+from business.activities.second_look import second_look
 from business.activities.send_report import send_report
 from business.activities.split_pages import split_pages
 from business.activities.upload_advice import upload_advice
@@ -30,6 +31,7 @@ LEGAL_ACTIVITIES = [
     index_document,
     analyze_batch,
     merge_advice,
+    second_look,
     human_followup,
     upload_advice,
     send_report,
@@ -42,6 +44,7 @@ ALL_ACTIVITIES = PDF_ACTIVITIES + [
     index_document,
     analyze_batch,
     merge_advice,
+    second_look,
     human_followup,
     upload_advice,
     send_report,
@@ -59,6 +62,7 @@ __all__ = [
     "human_followup",
     "merge_advice",
     "parse_pdf",
+    "second_look",
     "send_report",
     "split_pages",
     "upload_advice",

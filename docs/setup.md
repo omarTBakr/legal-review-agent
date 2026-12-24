@@ -74,6 +74,7 @@ cp .env.example .env
 | `LEGAL_TASK_QUEUE` | Task queue for the legal review (default `legal_advice_queue`) |
 | `LEGAL_MAX_CONCURRENT_PDFS` | Documents in flight at once within one review, and model calls too (default `10`) |
 | `LEGAL_PAGES_PER_BATCH` | Pages per model call (default `5`). Smaller parts find more risks and cost more calls: see [prompts.md](prompts.md) |
+| `LEGAL_SECOND_LOOK` | Read the clauses no risk was quoted from a second time (default `true`) |
 | `LEGAL_MAX_PDFS` | Most documents accepted in one request (default `20`) |
 | `HUMAN_INPUT_TIMEOUT_SECONDS` | How long a document waits for an answer before finishing unreviewed (default `3600`) |
 | `SMTP_HOST` | Mail server the report is sent through; empty means no report is emailed |

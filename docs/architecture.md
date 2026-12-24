@@ -65,6 +65,8 @@ sequenceDiagram
         end
         W->>M: merge_advice
         M-->>W: one review for the document
+        W->>M: second_look: the clauses nothing was quoted from
+        M-->>W: what was missed
 
         alt the model needs a fact the document lacks
             W-->>You: needs_human + the question

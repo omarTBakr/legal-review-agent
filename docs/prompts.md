@@ -19,6 +19,8 @@ get_prompt(PromptName.LEGAL_ADVICE, version=1)  # an older one, to compare or to
 |---|---|---|
 | `legal_advice` | 1 | the first one: "report the risks", with no word on which |
 | `legal_advice` | 2 | a checklist of what to look for, one risk per clause, no upper limit, the list **before** the summary |
+| `legal_advice` | 3 | version 2, with the definitions a part of a long contract uses but does not contain |
+| `second_look` | 1 | reads the clauses no risk was quoted from |
 | `merge_advice` | 1 | the model wrote every risk out again |
 | `merge_advice` | 2 | the model writes only the summary; code merges the risks (`business/review/merge_risks.py`) |
 

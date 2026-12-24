@@ -10,6 +10,7 @@ untrusted text, and this one goes in an email.
 import json
 from html import escape
 
+from business.playbook import NOTICE, position_for
 from shared.enums.RiskSeverity import RiskSeverity
 from shared.schemas.legal_review import DocumentAdvice
 
@@ -27,9 +28,27 @@ def advice_body(pdf_key: str, advice) -> dict:
         "pdf_key": pdf_key,
         "s3_path": advice.s3_path,
         "summary": advice.summary,
-        "key_risks": [risk.to_dict() for risk in advice.key_risks],
+        "key_risks": [_with_position(risk) for risk in advice.key_risks],
+        "malformed_risks": advice.malformed_risks,
+        "unread_pages": advice.unread_pages,
+        "missing_attachments": advice.missing_attachments,
+        "error": advice.error,
         "review_decision": advice.review_decision.value,
         "needs_attention": advice.review_decision.needs_attention,
+    }
+
+
+def _with_position(risk) -> dict:
+    """The risk, with the playbook's position on that kind of clause when there is one."""
+    position = position_for(risk.category, risk.description)
+
+    return {
+        **risk.to_dict(),
+        "position": (
+            {"title": position.title, "prefer": position.prefer, "fallback": position.fallback, "notice": NOTICE}
+            if position
+            else None
+        ),
     }
 
 
@@ -94,12 +113,9 @@ def _document_section(document: DocumentAdvice) -> str:
         "<tr><td style='padding:8px;color:#5f636b'>No key risks flagged.</td></tr>"
     )
 
-    attention = ""
+    attention = "".join(_notice(line) for line in incomplete(advice))
     if advice.review_decision.needs_attention:
-        attention = (
-            "<p style='margin:0 0 8px;padding:8px;background:#fbefd6;color:#8a5300;border-radius:6px'>"
-            "The model had a question that nobody answered in time. Treat this advice as a draft.</p>"
-        )
+        attention += _notice("The model had a question that nobody answered in time. Treat this advice as a draft.")
 
     return (
         "<div style='margin:0 0 24px;padding:16px;border:1px solid #e3e0d6;border-radius:10px'>"
@@ -110,6 +126,23 @@ def _document_section(document: DocumentAdvice) -> str:
         f"<table style='border-collapse:collapse;width:100%'>{rows}</table>"
         "</div>"
     )
+
+
+def incomplete(advice) -> list[str]:
+    """What a reader has to know about what this review does not cover."""
+    lines = []
+    if advice.error:
+        lines.append(f"This document could not be reviewed: {advice.error}")
+    if advice.unread_pages:
+        lines.append(f"Not reviewed: {', '.join(advice.unread_pages)}. Read them by hand.")
+    if advice.missing_attachments:
+        lines.append(f"Referred to but not in the document: {', '.join(advice.missing_attachments)}.")
+
+    return lines
+
+
+def _notice(text: str) -> str:
+    return "<p style='margin:0 0 8px;padding:8px;background:#fbefd6;color:#8a5300;border-radius:6px'>" f"{escape(text)}</p>"
 
 
 def _risk_row(risk) -> str:

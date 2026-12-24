@@ -7,6 +7,7 @@ the suite.
 
 import asyncio
 import importlib
+import json
 import uuid
 
 import pytest
@@ -21,8 +22,10 @@ from business.workflows.workflow_legal_review import LegalReviewWorkflow
 from shared.enums.PromptName import PromptName
 from shared.enums.ReviewDecision import ReviewDecision
 from shared.enums.TaskStatus import TaskStatus
+from shared.exceptions.llm import LLMConfigurationError
 from shared.exceptions.notification import EmailSendError
 from shared.schemas.legal_review import LegalReviewInput
+from tests.conftest import AUDIT_CLAUSE, DEFAULT_ADVICE
 
 # the Temporal server and its client are created once for the module, so every
 # test in here has to run on that same event loop
@@ -438,3 +441,86 @@ async def test_a_review_survives_having_no_search_database(worker, s3, settings,
     result = await run(worker, ["acme-1/doc.pdf"], bucket=settings.s3_projects)
 
     assert result.documents[0].advice.summary
+
+
+# --- one failure among several --------------------------------------------
+
+
+async def test_one_unreadable_pdf_does_not_cost_the_others(worker, s3, settings, llm, multi_page_pdf_bytes):
+    keys = stock_the_bucket(s3, settings, multi_page_pdf_bytes, 2)
+    s3.objects[(settings.s3_pdf_bucket, "broken.pdf")] = b"not a pdf"
+
+    result = await run(worker, [keys[0], "broken.pdf", keys[1]])
+
+    assert [bool(doc.advice.error) for doc in result.documents] == [False, True, False]
+    assert result.documents[2].advice.key_risks
+
+
+async def test_a_part_that_keeps_failing_is_named_and_the_rest_is_kept(worker, s3, settings, llm, multi_page_pdf_bytes):
+    keys = stock_the_bucket(s3, settings, multi_page_pdf_bytes, 1)
+    llm.script(PromptName.LEGAL_ADVICE, lambda **asked: "no json" if asked["batch_number"] == 2 else DEFAULT_ADVICE)
+
+    result = await run(worker, keys)
+
+    advice = result.documents[0].advice
+    assert advice.unread_pages == ["pages 3-4"]
+    assert advice.key_risks
+    stored = json.loads(s3.objects[(settings.s3_legal_advice, "doc0.advice.json")])
+    assert stored["unread_pages"] == ["pages 3-4"]
+
+
+async def test_a_refused_key_is_not_tried_again(worker, s3, settings, llm, multi_page_pdf_bytes):
+    keys = stock_the_bucket(s3, settings, multi_page_pdf_bytes, 1)
+    llm.error = LLMConfigurationError("the key was refused")
+
+    with pytest.raises(WorkflowFailureError):
+        await run(worker, keys)
+
+    assert len(llm.calls_for(PromptName.LEGAL_ADVICE)) == 3  # once for each of the three parts
+
+
+# --- the second look -----------------------------------------------------
+
+
+async def test_what_the_first_reading_missed_is_added(worker, s3, settings, llm, contract_pdf_bytes):
+    keys = stock_the_bucket(s3, settings, contract_pdf_bytes, 1)
+    found = {**DEFAULT_ADVICE["key_risks"][0], "category": "audit", "quote": AUDIT_CLAUSE, "page": 1}
+    llm.script(PromptName.SECOND_LOOK, {"key_risks": [found]})
+
+    result = await run(worker, keys)
+
+    risks = result.documents[0].advice.key_risks
+    assert [risk.quote_verified for risk in risks if risk.category == "audit"] == [True]
+    assert len(risks) == 2
+
+
+async def test_a_second_look_that_fails_leaves_the_first_reading(worker, s3, settings, llm, contract_pdf_bytes):
+    keys = stock_the_bucket(s3, settings, contract_pdf_bytes, 1)
+    llm.script(PromptName.SECOND_LOOK, "not json")
+
+    result = await run(worker, keys)
+
+    assert llm.calls_for(PromptName.SECOND_LOOK)
+    assert len(result.documents[0].advice.key_risks) == 1
+    assert result.documents[0].advice.error == ""
+
+
+async def test_a_contract_without_a_governing_law_raises_the_question(worker, s3, settings, llm, contract_pdf_bytes):
+    keys = stock_the_bucket(s3, settings, contract_pdf_bytes, 1)
+
+    result = await run(worker, keys, human_input_timeout_seconds=1)
+
+    advice = result.documents[0].advice
+    assert "law" in advice.question
+    assert advice.review_decision is ReviewDecision.UNREVIEWED_TIMEOUT
+
+
+async def test_the_contracts_text_stays_out_of_the_history(worker, s3, settings, llm, contract_pdf_bytes):
+    keys = stock_the_bucket(s3, settings, contract_pdf_bytes, 1)
+
+    handle = await start(worker, keys)
+    await handle.result()
+
+    history = await handle.fetch_history()
+    passed_on = b"".join(event.SerializeToString() for event in history.events)
+    assert AUDIT_CLAUSE.split(",")[0].encode() not in passed_on

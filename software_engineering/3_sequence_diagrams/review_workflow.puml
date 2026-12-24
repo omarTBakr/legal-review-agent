@@ -32,14 +32,19 @@ loop each document, LEGAL_MAX_CONCURRENT_PDFS at once
   else
     loop each batch, 4 at once
       WF -> Act : analyze_batch
-      Act -> LLM : complete_json(LEGAL_ADVICE)
+      Act -> S3 : read the Markdown
+      Act -> LLM : complete_json(LEGAL_ADVICE)\nwith the definitions it needs
       Act -> Rules : verify_risks: is each quote on its page?
     end
     WF -> Act : merge_advice
     Act -> Rules : merge the risks, in code
     Act -> LLM : the summary only, and only for several batches
   end
-  opt the model needs a fact the document lacks
+  WF -> Act : second_look
+  Act -> S3 : read the Markdown
+  Act -> Rules : which clauses did no risk quote?\nwhich facts are missing?
+  Act -> LLM : complete_json(SECOND_LOOK), those clauses only
+  opt a fact is missing from the document
     note over WF : gives its slot back while it waits
     Lawyer -> Route : POST /legal/{task_id}/respond
     Route -> T : signal human_response\n(through answer_reviewer)

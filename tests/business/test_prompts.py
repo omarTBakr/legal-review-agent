@@ -11,6 +11,7 @@ ADVICE_VARS = {
     "batch_label": "pages 1-2",
     "batch_number": 1,
     "batch_count": 3,
+    "definitions": "none",
     "markdown": "Clause 1.",
 }
 
@@ -86,6 +87,8 @@ def test_an_unregistered_name_raises():
 LOCKED = {
     "legal_advice v1": "b0e71ef4b623ec06",
     "legal_advice v2": "bea608ee66f5a39d",
+    "legal_advice v3": "6d6b487f9a85b1b0",
+    "second_look v1": "4c5f52d99b9c7b45",
     "merge_advice v1": "f60020233510da21",
     "merge_advice v2": "fd3b23ad5a81cd5a",
     "human_followup v1": "d09de29f998ec371",

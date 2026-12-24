@@ -1,20 +1,27 @@
+import asyncio
+from dataclasses import replace
+
 from temporalio import activity
 
+from business.documents.batching import pages_between
 from business.prompts import get_prompt
+from business.review.definitions import definitions_for
 from business.review.evidence import verify_risks
 from data.clients.llm import get_llm
+from data.storage.advice_store import read_markdown
 from shared import tracing
 from shared.config import get_setting
 from shared.enums.PromptName import PromptName
 from shared.exceptions.llm import LLMResponseError
 from shared.schemas.analyze_batch import AnalyzeBatchInput, AnalyzeBatchOutput
 from shared.schemas.legal_advice import LegalAdvice
+from shared.schemas.page_batch import PageBatch
 
 
 @activity.defn
 async def analyze_batch(payload: AnalyzeBatchInput) -> AnalyzeBatchOutput:
     """Sends one batch of pages to the model and validates what comes back."""
-    batch = payload.batch
+    batch, document = await _with_text(payload)
 
     activity.logger.info(
         "[task %s] analysing %s %s (%d of %d)",
@@ -35,6 +42,7 @@ async def analyze_batch(payload: AnalyzeBatchInput) -> AnalyzeBatchOutput:
                 batch_label=batch.label,
                 batch_number=batch.index + 1,
                 batch_count=payload.batch_count,
+                definitions=definitions_for(batch.markdown, document) or "none",
                 markdown=batch.markdown,
             )
     except Exception:
@@ -76,3 +84,19 @@ async def analyze_batch(payload: AnalyzeBatchInput) -> AnalyzeBatchOutput:
     )
 
     return AnalyzeBatchOutput(advice=advice)
+
+
+async def _with_text(payload: AnalyzeBatchInput) -> tuple[PageBatch, str]:
+    """
+    The batch with its text, and the whole document it is part of.
+
+    A review that started before the text stayed in the bucket carries it in the
+    batch. Such a batch is all there is to see of the document.
+    """
+    if not payload.md_key:
+        return payload.batch, payload.batch.markdown
+
+    document = await asyncio.to_thread(read_markdown, payload.pdf_key, get_setting(), payload.md_bucket)
+    text = pages_between(document, payload.batch.first_page, payload.batch.last_page)
+
+    return replace(payload.batch, markdown=text), document

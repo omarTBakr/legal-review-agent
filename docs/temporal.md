@@ -24,6 +24,7 @@ The legal review, which reuses `download_pdf`:
 | `business/activities/split_pages.py` | `shared/schemas/split_pages.py` | Local PDF into batches of pages |
 | `business/activities/analyze_batch.py` | `shared/schemas/analyze_batch.py` | One batch through the model into validated advice |
 | `business/activities/merge_advice.py` | `shared/schemas/merge_advice.py` | Per-batch advice into one review |
+| `business/activities/second_look.py` | `shared/schemas/second_look.py` | The unquoted clauses read again, and missing facts |
 | `business/activities/human_followup.py` | `shared/schemas/human_followup.py` | Advice revised with a human's answer |
 | `business/activities/upload_advice.py` | `shared/schemas/upload_advice.py` | Advice JSON into `S3_LEGAL_ADVICE` |
 | `business/activities/send_report.py` | `shared/schemas/send_report.py` | The finished review into an email |

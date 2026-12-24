@@ -20,8 +20,10 @@ from dataclasses import dataclass, field
 from business.documents.batching import split_pages_into_batches
 from business.documents.pymupdf_parser import parse_pdf_pages
 from business.prompts import get_prompt
+from business.review.definitions import definitions_for
 from business.review.evidence import verify_risks
 from business.review.merge_risks import merged_advice, parts_for_summary
+from business.review.reading import look_again, with_second_look
 from data.clients.llm.interface import LLMInterface
 from evaluation.common.retry import as_the_product_retries
 from shared.config import get_setting
@@ -53,12 +55,15 @@ class ReviewResult:
     error: str = ""
     # replies that could not be used and were asked for again
     retries: int = 0
+    # how many of the risks were there before the second look
+    first_pass_risks: int = 0
 
     def to_dict(self) -> dict:
         return {
             "document": self.document,
             "error": self.error,
             "retries": self.retries,
+            "first_pass_risks": self.first_pass_risks,
             "malformed_risks": self.advice.malformed_risks,
             "summary": self.advice.summary,
             "needs_human": self.advice.needs_human,
@@ -106,7 +111,7 @@ def _advice(raw: dict) -> LegalAdvice:
         raise LLMResponseError(f"unusable advice: {exc}") from exc
 
 
-async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_count: int) -> tuple[LegalAdvice, dict]:
+async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_count: int, whole: str) -> tuple[LegalAdvice, dict]:
     """One batch, as business/activities/analyze_batch.py does it."""
     raw = await llm.complete_json(
         get_prompt(PromptName.LEGAL_ADVICE, get_setting().legal_prompt_version),
@@ -114,6 +119,7 @@ async def _analyze(llm: LLMInterface, document: str, batch: PageBatch, batch_cou
         batch_label=batch.label,
         batch_number=batch.index + 1,
         batch_count=batch_count,
+        definitions=definitions_for(batch.markdown, whole) or "none",
         markdown=batch.markdown,
     )
     advice = _advice(raw)
@@ -146,12 +152,13 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
     scoring 22.
     """
     batches = split_pages_into_batches(pages, pages_per_batch)
+    whole = "\n\n".join(batch.markdown for batch in batches)
 
     try:
         tried = await asyncio.gather(
             *(
                 as_the_product_retries(
-                    lambda batch=batch: _analyze(llm, document, batch, len(batches)), f"{document} {batch.label}"
+                    lambda batch=batch: _analyze(llm, document, batch, len(batches), whole), f"{document} {batch.label}"
                 )
                 for batch in batches
             )
@@ -188,6 +195,13 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
     if merge_reply is not None:
         replies.append(merge_reply)
 
+    first_pass = len(advice.key_risks)
+    if get_setting().legal_second_look:
+        look = await look_again(llm, document, whole, advice.key_risks)
+        advice = with_second_look(advice, look)
+        replies.extend(look.replies)
+        retries += look.failed
+
     return ReviewResult(
         document=document,
         advice=advice,
@@ -195,6 +209,7 @@ async def review_pages(llm: LLMInterface, document: str, pages: list[str], pages
         batch_markdown=[batch.markdown for batch in batches],
         raw_replies=replies,
         retries=retries,
+        first_pass_risks=first_pass,
     )
 
 

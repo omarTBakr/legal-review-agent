@@ -349,6 +349,7 @@ def test_status_when_completed_returns_the_advice(client, temporal):
     assert body["document_count"] == 1
     document = body["documents"][0]
     assert document["summary"] == "A services agreement."
+    assert document["key_risks"][0].pop("position")["title"] == "Uncapped liability"
     assert document["key_risks"] == [
         {
             "description": "Unlimited liability",

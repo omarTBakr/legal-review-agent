@@ -23,6 +23,7 @@ from data.clients.llm.interface import LLMInterface
 from data.clients.llm.messages import ChatMessage, ToolCall, ToolSpec
 from shared.config import Settings
 from shared.exceptions.llm import (
+    LLMConfigurationError,
     LLMError,
     LLMRateLimitError,
     LLMResponseError,
@@ -285,6 +286,9 @@ class OpenAICompatibleLLM(LLMInterface):
         """
         if response.status_code == 429:
             raise LLMRateLimitError(f"{self.vendor} is throttling {self.model}")
+
+        if response.status_code in (401, 403):
+            raise LLMConfigurationError(f"{self.vendor} refused the API key ({response.status_code}): {response.text[:200]}")
 
         if response.status_code >= 400:
             raise LLMError(f"{self.vendor} returned {response.status_code}: {response.text[:200]}")

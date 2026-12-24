@@ -12,6 +12,9 @@ class AnalyzeBatchInput:
     pdf_key: str
     batch: PageBatch
     batch_count: int
+    # where the document's text is; the batch holds its own when this is empty
+    md_key: str = ""
+    md_bucket: str = ""
 
 
 @dataclass

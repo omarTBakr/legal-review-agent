@@ -7,7 +7,7 @@ def LLMRetryPolicy() -> RetryPolicy:  # noqa: N802 - named as a policy, not a fu
     """
     For model calls: rate limits and malformed replies are both worth another
     go, but each attempt costs money and time, so back off hard and stop at
-    three.
+    three. A wrong key is not: it would be refused three times.
 
     A new object every call, so a caller that mutates one cannot affect
     anybody else's policy.
@@ -17,4 +17,5 @@ def LLMRetryPolicy() -> RetryPolicy:  # noqa: N802 - named as a policy, not a fu
         backoff_coefficient=3.0,
         maximum_interval=timedelta(minutes=2),
         maximum_attempts=3,
+        non_retryable_error_types=["LLMConfigurationError"],
     )

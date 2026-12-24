@@ -67,6 +67,32 @@ function riskEvidence(risk) {
   );
 }
 
+/** What to ask for instead, from the playbook; folded, because not every reader wants it. */
+function riskPosition(position) {
+  if (!position) return null;
+
+  return el(
+    "details",
+    { class: "position" },
+    el("summary", {}, `Playbook: ${position.title}`),
+    el("p", {}, el("strong", {}, "Ask for: "), position.prefer),
+    el("p", {}, el("strong", {}, "Accept: "), position.fallback),
+    el("p", { class: "muted small" }, position.notice),
+  );
+}
+
+/** What this review does not cover, each as its own line. */
+function gaps(doc) {
+  const lines = [];
+  if (doc.error) lines.push(`This document could not be reviewed: ${doc.error}`);
+  if (doc.unread_pages?.length) lines.push(`Not reviewed: ${doc.unread_pages.join(", ")}. Read them by hand.`);
+  if (doc.missing_attachments?.length) {
+    lines.push(`Referred to but not in the document: ${doc.missing_attachments.join(", ")}.`);
+  }
+
+  return lines.map((line) => el("p", { class: "attention" }, line));
+}
+
 function riskRow(risk) {
   return el(
     "li",
@@ -78,6 +104,7 @@ function riskRow(risk) {
       el("p", {}, risk.description),
       risk.location ? el("p", { class: "muted small" }, risk.location) : null,
       riskEvidence(risk),
+      riskPosition(risk.position),
     ),
   );
 }
@@ -94,19 +121,20 @@ export function resultCard(doc, taskId = "", projectId = "") {
       el("h3", { title: doc.pdf_key }, displayName(doc.pdf_key)),
       el(
         "span",
-        { class: `decision decision-${doc.review_decision}` },
-        DECISION_LABELS[doc.review_decision] || doc.review_decision,
+        { class: doc.error ? "decision decision-human_rejected" : `decision decision-${doc.review_decision}` },
+        doc.error ? "Not reviewed" : DECISION_LABELS[doc.review_decision] || doc.review_decision,
       ),
     ),
     doc.needs_attention
       ? el("p", { class: "attention" }, "The model had a question that nobody answered in time. Treat this advice as a draft.")
       : null,
-    el("p", { class: "summary" }, doc.summary),
-    el("h4", {}, risks.length ? `Key risks (${risks.length})` : "No key risks flagged"),
+    gaps(doc),
+    doc.error ? null : el("p", { class: "summary" }, doc.summary),
+    doc.error ? null : el("h4", {}, risks.length ? `Key risks (${risks.length})` : "No key risks flagged"),
     risks.length ? riskList(risks, riskRow) : null,
     // needs a task id to fetch through; the stored view has one, and so does
     // the live one once a document has finished
-    taskId ? annotatedButton(doc, taskId, projectId) : null,
+    taskId && !doc.error ? annotatedButton(doc, taskId, projectId) : null,
     doc.s3_path
       ? el(
           "footer",

@@ -29,7 +29,7 @@ Restart the API and the legal review worker: both send traces.
 
 | Trace | Contains |
 |---|---|
-| **legal review**, one per task | `analyze_batch` per batch of pages, `merge_advice`, `human_followup`; each with its model call |
+| **legal review**, one per task | `analyze_batch` per batch of pages, `merge_advice`, `second_look`, `human_followup`; each with its model call |
 | **chat**, one per question | the model call, with the time to the first word when the answer is streamed |
 
 - Each `analyze_batch` step names the prompt version it used.

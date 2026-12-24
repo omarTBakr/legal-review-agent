@@ -41,6 +41,16 @@ def split_pages_into_batches(pages: list[str], pages_per_batch: int) -> list[Pag
     return batches
 
 
+def pages_between(markdown: str, first_page: int, last_page: int) -> str:
+    """The text of some pages, markers included, exactly as their batch had it."""
+    start = markdown.find(PAGE_MARKER.format(number=first_page))
+    if start < 0:
+        raise ValueError(f"page {first_page} is not in the stored text")
+    end = markdown.find(PAGE_MARKER.format(number=last_page + 1), start)
+
+    return (markdown[start:end] if end >= 0 else markdown[start:]).strip()
+
+
 def iter_batch_pages(markdown: str) -> list[tuple[int, str]]:
     """
     Splits a batch's Markdown back into (page number, text) pairs.

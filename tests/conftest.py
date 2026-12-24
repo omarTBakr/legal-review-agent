@@ -148,7 +148,7 @@ class FakeLLM(LLMInterface):
         self.error = None
 
     def script(self, name: PromptName, reply):
-        """`reply` is a dict (serialised to JSON) or a raw string."""
+        """`reply` is a dict (serialised to JSON), a raw string, or a function of the prompt's variables."""
         self.replies[name] = reply
 
     async def complete(self, prompt, **variables) -> str:
@@ -163,6 +163,8 @@ class FakeLLM(LLMInterface):
                 raise self.error
 
             reply = self.replies.get(prompt.name, DEFAULT_ADVICE)
+            if callable(reply):
+                reply = reply(**variables)
             return reply if isinstance(reply, str) else json.dumps(reply)
         finally:
             self.in_flight -= 1
@@ -234,6 +236,25 @@ def voice(monkeypatch):
     monkeypatch.setattr(data.clients.voice.factory, "_asr", {provider: fake for provider in ASRProvider})
     monkeypatch.setattr(data.clients.voice.factory, "_tts", {provider: fake for provider in TTSProvider})
     return fake
+
+
+AUDIT_CLAUSE = (
+    "The Customer may inspect the books and records of the Supplier at any time, and the Supplier shall pay for the "
+    "inspection whatever it finds. The Supplier shall keep those records for ten years after this Agreement ends, and "
+    "shall correct any error within five days of being told about it."
+)
+
+
+@pytest.fixture
+def contract_pdf_bytes():
+    """One page: a clause the default reply quotes, and one that nothing quotes."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_textbox((72, 72, 520, 200), "1. The Supplier's liability is unlimited.", fontsize=11)
+    page.insert_textbox((72, 210, 520, 500), f"2. {AUDIT_CLAUSE}", fontsize=11)
+    data = doc.tobytes()
+    doc.close()
+    return data
 
 
 @pytest.fixture

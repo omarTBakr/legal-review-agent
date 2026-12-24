@@ -34,18 +34,36 @@ each in `S3_PDF_BUCKET` under its own key, and starts one `LegalReviewWorkflow`
 
 1. `download_pdf` pulls the PDF onto the worker (the same activity the other
    pipeline uses)
-2. `split_pages` parses it page by page and groups the pages into batches of
-   `LEGAL_PAGES_PER_BATCH`
+2. `split_pages` parses it page by page, stores the text in the bucket, and groups
+   the pages into batches of `LEGAL_PAGES_PER_BATCH`. Only page numbers go through
+   Temporal; the contract's text stays out of its history (the quotes on the risks
+   are in it)
 3. `analyze_batch` sends the batches to the model, four at a time, and validates
-   each reply into a summary and a list of key risks
+   each reply into a summary and a list of key risks. Each part comes with the
+   definitions it uses that are written elsewhere in the contract
 4. `merge_advice` puts the batches together: code merges the risks, so none is
    lost or reworded, and the model writes the summary of the whole; a document
    that fit in a single batch skips this call
-5. if the model asked a question, the document waits for
+5. `second_look` puts together the clauses that no risk was quoted from and has the
+   model read those once more (`LEGAL_SECOND_LOOK`). Code then checks for missing
+   facts: no governing law or a blank party name raises a question, and exhibits
+   that are mentioned but not attached are listed
+6. if there is a question, the document waits for
    `POST /legal/{task_id}/respond`, and `human_followup` revises the advice
    with the answer
-6. `upload_advice` writes the advice JSON to `S3_LEGAL_ADVICE` as
+7. `upload_advice` writes the advice JSON to `S3_LEGAL_ADVICE` as
    `<pdf key without .pdf>.advice.json`
+
+**When something fails.** One PDF that can't be read gets an `error` in its place and
+the others are still reviewed. A part that fails three times is left out and its
+pages are named in `unread_pages`. If the second look fails, the first reading
+stands. The review as a whole fails only when no document could be reviewed. A
+refused API key is not tried again.
+
+**The playbook.** Each risk is matched, in code, to one of the example positions in
+`business/playbook/positions.toml`, and shows what to ask for and what to accept. No
+lawyer has checked those positions, and the page says so. A risk that fits none
+shows none.
 
 **Concurrency.** At most `LEGAL_MAX_CONCURRENT_PDFS` documents (default 10) are
 in flight at once. The limit is a semaphore inside the workflow rather than a

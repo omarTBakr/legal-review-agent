@@ -276,7 +276,7 @@ function questionCard(taskId, pdfKey, question) {
 
 function renderProgress(taskId, documents) {
   const entries = Object.entries(documents);
-  const done = entries.filter(([, status]) => status === "completed").length;
+  const done = entries.filter(([, status]) => status === "completed" || status === "failed").length;
   const percent = entries.length ? Math.round((done / entries.length) * 100) : 0;
 
   const section = byId("progress");

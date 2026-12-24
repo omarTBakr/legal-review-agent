@@ -28,6 +28,8 @@ async def upload_advice(payload: UploadAdviceInput) -> UploadAdviceOutput:
         "review_decision": advice.review_decision.value,
         "question": advice.question,
         "malformed_risks": advice.malformed_risks,
+        "unread_pages": advice.unread_pages,
+        "missing_attachments": advice.missing_attachments,
     }
 
     try:

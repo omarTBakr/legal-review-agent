@@ -69,6 +69,9 @@ def read_advice(pdf_key: str, settings: Settings, bucket: str = "") -> LegalAdvi
     # from_model deliberately ignores these: the model may not set them, but
     # our own stored document is where they come from
     advice.review_decision = _decision(stored)
+    advice.malformed_risks = int(stored.get("malformed_risks") or 0)
+    advice.unread_pages = [str(pages) for pages in stored.get("unread_pages") or []]
+    advice.missing_attachments = [str(name) for name in stored.get("missing_attachments") or []]
     advice.key_risks = _risks(advice, stored, legacy=legacy)
 
     return advice

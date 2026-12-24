@@ -126,5 +126,6 @@ async def test_complete_json_validates_what_complete_returned(llm):
             batch_label="page 1",
             batch_number=1,
             batch_count=1,
+            definitions="none",
             markdown="text",
         )
