@@ -2,6 +2,8 @@
 wired up and speaks to the real routes, not how it behaves in a browser."""
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -60,6 +62,25 @@ def test_the_ui_is_revalidated_rather_than_cached(client):
     """A stale module behind a fresh index.html runs half the old code."""
     for path in ("/ui/", "/ui/js/main.js", "/ui/styles.css"):
         assert client.get(path).headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_every_module_is_valid_javascript(tmp_path):
+    """One syntax error, or one name declared twice, and the whole page is blank."""
+    copies = []
+    for module in MODULES:
+        # node only reads a file as a module when it is called one
+        copy = tmp_path / (module.replace("/", "_") + ".mjs")
+        copy.write_text((UI_DIR / module).read_text(encoding="utf-8"), encoding="utf-8")
+        copies.append(copy)
+
+    broken = [
+        run.stderr
+        for copy in copies
+        if (run := subprocess.run(["node", "--check", copy], capture_output=True, text=True)).returncode
+    ]
+
+    assert not broken, broken[0]
 
 
 @pytest.mark.parametrize("module", MODULES)

@@ -237,7 +237,7 @@ legal-review-agent/
 │   ├── workers/                    create_worker(), and one folder per worker with its Docker/ files
 │   ├── documents/                  store_upload, pymupdf_parser, batching (page markers)
 │   ├── review/                     evidence, merge_risks, spans, compare, register, report, annotate
-│   ├── search/                     chunking, words (BM25), fusion, search, project (indexing), pages
+│   ├── search/                     chunking, words (BM25), exact, fusion, search, project (indexing), pages
 │   ├── chat/                       agent (the loop), tools, library, review_context
 │   ├── playbook/                   positions.toml and its lookup
 │   └── prompts/                    one prompt per file, looked up by PromptName

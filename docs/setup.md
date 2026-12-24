@@ -49,6 +49,11 @@ cp .env.example .env
 | `TEMPORAL_TASK_QUEUE` | Task queue for the workflow and activities (default `process_pdf_queue`) |
 | `LOG_LEVEL` | Root log level (default `INFO`) |
 | `RUN_WORKER_IN_API` | Run the PDF worker inside the API process (default `false`) |
+| `ACCOUNTS_ENABLED` | People sign in and see only their own projects (default `false`). See [Authentication](api.md#accounts) |
+| `SESSION_DAYS` | How long a sign-in lasts (default `7`) |
+| `RERANKER_ENABLED` | Let a cross-encoder put the found clauses in order (default `false`). Start it with `docker compose --profile rerank up -d --wait` |
+| `RERANKER_URL` | Where it runs (default `http://127.0.0.1:8083`) |
+| `RERANKER_TIMEOUT_SECONDS` | Past this the search answers in its own order (default `20`) |
 | `API_KEY` | Shared secret required on the `X-API-Key` header. **Empty leaves every route open**, which is right on a laptop and nowhere else; the API and the voice service both read it and warn at startup when it is unset |
 | `OPENROUTER_API_KEY` | OpenRouter API key, needed by the legal review worker |
 | `OPENROUTER_MODEL` | OpenRouter model id the legal review uses |
@@ -57,6 +62,8 @@ cp .env.example .env
 | `NVIDIA_API_KEY` | NVIDIA API key (`nvapi-…`), for `LLM_PROVIDER=nvidia` |
 | `NVIDIA_BASE_URL` | NVIDIA API base URL (default `https://integrate.api.nvidia.com/v1`) |
 | `NVIDIA_MODEL` | Which NVIDIA-hosted model answers |
+| `LEGAL_CITATION_TRIES` | How often the model may correct citations that failed a check (default `2`; `0` switches it off) |
+| `LEGAL_CITATION_LOOK_UP` | Search the contract for quotes that are still not in it (default `true`) |
 | `LEGAL_PROMPT_VERSION` | Which version of the review prompt to use; `0`, the default, is the newest. See [prompts.md](prompts.md) |
 | `NVIDIA_THINK` | Let a reasoning model think first (default `false`; one contract took 37s without, and gave no reply in 105s with) |
 | `EVAL_JUDGE_PROVIDER` / `EVAL_ADJUDICATOR_PROVIDER` | Override the provider for one evaluation layer, so a hosted reviewer can be graded by a local model for nothing |

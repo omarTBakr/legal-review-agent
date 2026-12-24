@@ -26,7 +26,7 @@ package "data" #FDF4E8 {
   class "database" as DB <<package>>
   class "clients" as Clients <<package>> {
     llm, voice
-    embedder, mailer
+    embedder, reranker, mailer
     temporal_client
   }
 }
@@ -66,6 +66,9 @@ Search ..> DB
 Search ..> Docs
 Search ..> Review
 Review ..> Docs
+Review ..> Search
+Review ..> Prompts
+Review ..> Clients
 Review ..> Storage
 Docs ..> Storage
 Playbook ..> Search

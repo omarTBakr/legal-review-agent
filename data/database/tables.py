@@ -1,6 +1,7 @@
 """The tables, as SQLAlchemy sees them. Alembic owns creating and changing them."""
 
-from sqlalchemy import BigInteger, Column, Integer, MetaData, Table, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, MetaData, Table, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.types import UserDefinedType
 
 metadata = MetaData()
@@ -39,4 +40,42 @@ contract_chunks = Table(
     Column("embedding_model", Text, nullable=False),
     Column("embedding", Vector, nullable=False),
     UniqueConstraint("pdf_key", "embedding_model", "chunk_index", name="uq_contract_chunks_position"),
+)
+
+users = Table(
+    "users",
+    metadata,
+    Column("id", Text, primary_key=True),
+    # stored in lower case, so one address is one account
+    Column("email", Text, nullable=False, unique=True),
+    Column("name", Text, nullable=False, server_default=""),
+    Column("password_hash", Text, nullable=False),
+    Column("is_admin", Boolean, nullable=False, server_default="false"),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
+sessions = Table(
+    "sessions",
+    metadata,
+    # a hash of the cookie: reading this table does not let anyone sign in
+    Column("token_hash", Text, primary_key=True),
+    Column("user_id", Text, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+)
+
+project_owners = Table(
+    "project_owners",
+    metadata,
+    Column("project_id", Text, primary_key=True),
+    Column("user_id", Text, ForeignKey("users.id"), nullable=False, index=True),
+)
+
+task_owners = Table(
+    "task_owners",
+    metadata,
+    Column("task_id", Text, primary_key=True),
+    Column("user_id", Text, ForeignKey("users.id"), nullable=False),
+    # empty for a review that belongs to no project
+    Column("project_id", Text, nullable=False, server_default=""),
+    Column("pdf_keys", ARRAY(Text), nullable=False),
 )

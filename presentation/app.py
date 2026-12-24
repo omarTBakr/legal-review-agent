@@ -7,7 +7,8 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from business.workers.process_pdf_worker import create_process_pdf_worker
-from presentation.auth import require_api_key, warn_if_open
+from presentation.auth import let_in, warn_if_open, warn_if_unclaimed
+from presentation.routes.accounts import router as accounts_router
 from presentation.routes.chat import router as chat_router
 from presentation.routes.legal import router as legal_router
 from presentation.routes.process import router as process_router
@@ -53,6 +54,7 @@ async def lifespan(app: FastAPI):
     """
     settings = get_setting()
     warn_if_open(settings)
+    await warn_if_unclaimed()
 
     if not settings.run_worker_in_api:
         logger.info("worker not started in-process; run worker.py separately")
@@ -74,16 +76,18 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Legal Review Agent", description="PDF to Markdown and LLM legal review pipelines", lifespan=lifespan)
 
-# the key is required at the router, not the route: an endpoint added later is
+# who is asking is checked at the router, not the route: an endpoint added later is
 # covered by having been added at all, rather than by someone remembering a
 # decorator on the one that uploads documents
-protected = [Depends(require_api_key)]
+protected = [Depends(let_in)]
 
 app.include_router(process_router, dependencies=protected)
 app.include_router(legal_router, dependencies=protected)
 app.include_router(projects_router, dependencies=protected)
 app.include_router(chat_router, dependencies=protected)
 app.include_router(voice_router, dependencies=protected)
+# signing in cannot ask for a session; its other routes ask for one themselves
+app.include_router(accounts_router)
 
 
 @app.get("/health")

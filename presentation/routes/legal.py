@@ -1,8 +1,10 @@
 from pathlib import Path
 
-from fastapi import APIRouter, Body, File, Form, Header, Query, Response, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, Header, Query, Response, UploadFile
 
+from business.use_cases.accounts import remember_task
 from business.use_cases.legal_reviews import annotated_pdf, answer_reviewer, cancel_review, review_state, submit_review
+from presentation.auth import let_in, own_key
 from presentation.http_errors import http_errors
 from presentation.responses.legal import (
     accepted_response,
@@ -13,6 +15,7 @@ from presentation.responses.legal import (
 )
 from shared.config import get_setting
 from shared.enums.TaskStatus import TaskStatus
+from shared.schemas.account import Account
 
 router = APIRouter(prefix="/legal", tags=["legal"])
 
@@ -27,6 +30,7 @@ async def submit(
     email: str = Form(""),
     supersedes: str = Form(""),
     idempotency_key: str = Header("", alias="Idempotency-Key"),
+    account: Account | None = Depends(let_in),
 ) -> dict:
     """
     Accepts several PDFs, stores them and starts the legal review workflow.
@@ -46,7 +50,8 @@ async def submit(
     settings = get_setting()
 
     with http_errors(f"{len(files)} document(s)"):
-        submitted = await submit_review(files, settings, project_id, email, supersedes, idempotency_key)
+        submitted = await submit_review(files, settings, project_id, email, supersedes, own_key(account, idempotency_key))
+        await remember_task(account, submitted.task_id, submitted.project_id, submitted.pdf_keys)
 
     response.status_code = ACCEPTED
     return accepted_response(submitted.task_id, submitted.pdf_keys, submitted.pdf_bucket, submitted.project_id)

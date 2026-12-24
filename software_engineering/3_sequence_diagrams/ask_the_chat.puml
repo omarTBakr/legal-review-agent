@@ -17,6 +17,7 @@ box "data" #FDF4E8
   participant "storage" as S3
   participant "clients/llm" as LLM
   participant "clients/embedder\ndatabase/chunk_store" as Index
+  participant "clients/reranker" as Rerank
 end box
 
 Lawyer -> Route : question
@@ -35,6 +36,10 @@ loop at most 4 rounds
     alt search_contracts
       Tools -> Search : find_clauses
       Search -> Index : by meaning and by words, merged
+      opt RERANKER_ENABLED
+        Search -> Rerank : the best 50 of each, next to the question
+        note right of Rerank : Down or slow:\nthe merged order stands.
+      end
       note right of Search : No database or no embedding\nmodel: by words only.
     else read_page, list_risks, compare_rounds
       Tools -> S3 : stored text and advice

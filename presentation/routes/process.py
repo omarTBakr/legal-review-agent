@@ -1,10 +1,13 @@
-from fastapi import APIRouter, File, Header, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Header, Response, UploadFile
 
+from business.use_cases.accounts import remember_task
 from business.use_cases.pdf_processing import cancel_pdf, pdf_status, submit_pdf
+from presentation.auth import let_in, own_key
 from presentation.http_errors import http_errors
 from presentation.responses.process import accepted_response, completed_response, status_response
 from shared.config import get_setting
 from shared.enums.TaskStatus import TaskStatus
+from shared.schemas.account import Account
 
 router = APIRouter()
 
@@ -17,6 +20,7 @@ async def process(
     file: UploadFile = File(...),
     wait: bool = False,
     idempotency_key: str = Header("", alias="Idempotency-Key"),
+    account: Account | None = Depends(let_in),
 ) -> dict:
     """
     Accepts a PDF upload, stores it and starts the Temporal workflow.
@@ -28,7 +32,8 @@ async def process(
     settings = get_setting()
 
     with http_errors(file.filename or "<no filename>"):
-        submitted = await submit_pdf(file, settings, wait, idempotency_key)
+        submitted = await submit_pdf(file, settings, wait, own_key(account, idempotency_key))
+        await remember_task(account, submitted.task_id, "", [submitted.stored.pdf_key] if submitted.stored else [])
 
         if submitted.result:
             return completed_response(submitted.result)

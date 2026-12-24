@@ -37,6 +37,12 @@ package "use_cases" {
     speak_answer()
     word_timings()
   }
+  class accounts <<module>> {
+    sign_in(), signed_in(), sign_out()
+    create_account(), change_password()
+    check_access()
+    remember_project(), remember_task()
+  }
   class idempotency <<module>> {
     claim_submission()
     released_on_failure()
@@ -87,6 +93,17 @@ package "review" {
   class evidence <<module>> {
     verify_risks()
     carry_verification()
+  }
+  class citations <<package>> {
+    cite_well()
+    problems_of()
+    reflect()
+    look_up()
+  }
+  class reading <<module>> {
+    look_again() : SecondLook
+    with_second_look()
+    with_missing_facts()
   }
   class merge_risks <<module>> {
     merged_advice()
@@ -145,7 +162,7 @@ package "search" {
     index_document()
     search_project()
   }
-  class "chunking, words, fusion" as sparts <<module>>
+  class "chunking, words, exact, fusion" as sparts <<module>>
   class pages <<module>> {
     select_pages()
     render_pages()
@@ -178,7 +195,12 @@ LegalReviewWorkflow ..> activities
 ProcessPdfWorkflow ..> activities
 activities ..> pymupdf_parser
 activities ..> batching
-activities ..> evidence
+activities ..> citations
+activities ..> reading
+reading ..> citations
+citations ..> evidence
+citations ..> prompts
+citations ..> sparts
 activities ..> merge_risks
 activities ..> report
 activities ..> prompts

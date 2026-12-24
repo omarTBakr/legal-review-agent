@@ -42,6 +42,7 @@ It needs `java` and graphviz (`dot`). The first run downloads PlantUML 1.2026.9,
 | **Whole system**, from a PDF to an answered question | [system_overview](3_sequence_diagrams/system_overview.png) |
 | Submitting a review | [submit_a_review](3_sequence_diagrams/submit_a_review.png) |
 | The review itself, with the wait for a person | [review_workflow](3_sequence_diagrams/review_workflow.png) |
+| Signing in, and who may see what | [sign_in](3_sequence_diagrams/sign_in.png) |
 | Asking the chat | [ask_the_chat](3_sequence_diagrams/ask_the_chat.png) |
 | A spoken question and answer | [spoken_turn](3_sequence_diagrams/spoken_turn.png) |
 

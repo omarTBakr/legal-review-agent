@@ -29,6 +29,13 @@ export const endpoints = {
     `/projects/${encodeURIComponent(projectId)}/reviews/${encodeURIComponent(taskId)}/audio/${turn}/${kind}`,
   transcribe: "/voice/transcribe",
   speak: "/voice/speak",
+  accountState: "/account/state",
+  accountFirst: "/account/first",
+  signIn: "/account/sign-in",
+  signOut: "/account/sign-out",
+  me: "/account/me",
+  password: "/account/password",
+  people: "/account/people",
   timings: (projectId, taskId, turn) =>
     `/voice/timings/${encodeURIComponent(projectId)}/${encodeURIComponent(taskId)}/${turn}`,
 };
@@ -381,3 +388,15 @@ export async function checkHealth() {
     label.textContent = "API unreachable";
   }
 }
+
+/* --- accounts --- */
+
+/** Whether people sign in here, and whether the first account is still to be made. */
+export const fetchAccountState = () => api(endpoints.accountState);
+export const createFirstAccount = (email, password) => postJson(endpoints.accountFirst, { email, password });
+export const signIn = (email, password) => postJson(endpoints.signIn, { email, password });
+export const signOut = () => api(endpoints.signOut, { method: "POST" });
+export const fetchMe = () => api(endpoints.me);
+export const changePassword = (current, fresh) => postJson(endpoints.password, { current, new: fresh });
+export const fetchPeople = () => api(endpoints.people);
+export const addPerson = (email, password) => postJson(endpoints.people, { email, password });

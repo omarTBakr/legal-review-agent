@@ -12,7 +12,9 @@ package "presentation" {
     file_response(...)
   }
   class "auth" as Auth <<module>> {
+    let_in(request, x_api_key) : Account
     require_api_key(x_api_key)
+    keep_signed_in()
     warn_if_open(settings)
     key_matches(offered, expected)
   }
@@ -46,6 +48,12 @@ package "presentation" {
       ask_streaming()
       audio()
     }
+    class "accounts" as RAccounts <<router>> {
+      state(), first()
+      enter(), leave(), me()
+      password()
+      people(), add_person()
+    }
     class "voice" as RVoice <<router>> {
       transcribe()
       speak()
@@ -74,6 +82,7 @@ package "business.use_cases" as UC {
   class "projects" as UProjects <<module>>
   class "chat" as UChat <<module>>
   class "voice" as UVoice <<module>>
+  class "accounts" as UAccounts <<module>>
 }
 
 App ..> FreshStaticFiles : mounts ui/
@@ -90,5 +99,8 @@ RLegal ..> legal_reviews
 RProjects ..> UProjects
 RChat ..> UChat
 RVoice ..> UVoice
+App ..> RAccounts
+RAccounts ..> UAccounts
+Auth ..> UAccounts : who is asking,\nand may they?
 note bottom of Errors : Every route runs inside http_errors:\nour exceptions become status codes here.
 @enduml

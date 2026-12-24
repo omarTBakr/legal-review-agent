@@ -9,6 +9,7 @@ actor Operator
 actor Developer
 
 rectangle "Legal Review Agent" {
+  usecase "Sign in" as SignIn
   usecase "Review contracts" as Review
   usecase "Answer the reviewer's\nquestion" as Respond
   usecase "Manage projects" as Projects
@@ -27,6 +28,7 @@ actor "Voice service" as VS <<service>>
 actor "Mail server" as Mail <<service>>
 actor "Langfuse" as LF <<service>>
 
+Lawyer --> SignIn
 Lawyer --> Review
 Lawyer --> Respond
 Lawyer --> Projects

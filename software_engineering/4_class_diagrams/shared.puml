@@ -58,6 +58,10 @@ package "schemas" {
     version, expects_json
     render(variables)
   }
+  class Account {
+    id, email, name
+    is_admin
+  }
   class Chunk {
     index, page, heading, text
     for_embedding

@@ -12,6 +12,12 @@
     |     +-- TooManyFilesError
     |     +-- UploadTooLargeError
     |
+    +-- AccountError
+    |     +-- SignInError
+    |     +-- TooManyAttemptsError
+    |     +-- NotAllowedError
+    |     +-- AccountStoreError
+    |
     +-- NotFoundError
     |
     +-- ConflictError

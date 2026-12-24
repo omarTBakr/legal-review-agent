@@ -24,6 +24,14 @@ rectangle "Running and measuring the service" {
     ----
     * An open API says so in the log when it starts.
   ]
+  card US4_6 [
+    **US-4.6  See only what is yours**
+    As a //lawyer//, I want to sign in and see only my own projects,
+    so that one client's contracts never reach another client's lawyer.
+    ----
+    * Somebody else's project is "not found", by every route.
+    * The first account is the administrator's, who creates the others.
+  ]
   card US4_4 [
     **US-4.4  Turn a PDF into Markdown**
     As a //script//, I want to send one PDF and get Markdown,
@@ -39,6 +47,7 @@ rectangle "Running and measuring the service" {
 }
 US4_1 -[hidden]down- US4_2
 US4_2 -[hidden]down- US4_3
-US4_3 -[hidden]down- US4_4
+US4_3 -[hidden]down- US4_6
+US4_6 -[hidden]down- US4_4
 US4_4 -[hidden]down- US4_5
 @enduml

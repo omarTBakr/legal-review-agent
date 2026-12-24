@@ -10,6 +10,8 @@ rectangle "Running it" {
   usecase "Start the PDF worker\n(worker.py)" as W1
   usecase "Start the legal worker\n(business.workers.legal_advice_worker)" as W2
   usecase "Create the tables\n(alembic upgrade head)" as Tables
+  usecase "Create accounts\n(the account page)" as People
+  usecase "Start the reranker\n(docker compose --profile rerank)" as Rerank
   usecase "Switch tracing on\n(scripts/setup_langfuse.py)" as Trace
 }
 rectangle "Measuring it" {
@@ -25,6 +27,8 @@ Operator --> Api
 Operator --> W1
 Operator --> W2
 Operator --> Tables
+Operator --> People
+Operator --> Rerank
 Operator --> Trace
 Developer --> Fixtures
 Developer --> Cuad

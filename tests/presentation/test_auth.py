@@ -24,6 +24,10 @@ OPEN_PATHS = {
     "/ui": "the page itself",
     "/openapi.json": "FastAPI's own schema",
     "/docs": "FastAPI's own docs",
+    "/account/state": "the page asks it whether to show a sign-in form",
+    "/account/first": "makes the first account, and only while accounts are on",
+    "/account/sign-in": "nobody has a session before it",
+    "/account/sign-out": "ends a session, and does nothing without one",
     "/docs/oauth2-redirect": "FastAPI's own docs",
     "/redoc": "FastAPI's own docs",
 }

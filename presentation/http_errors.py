@@ -14,6 +14,7 @@ from shared.exceptions import (
     UploadTooLargeError,
     ValidationError,
 )
+from shared.exceptions.account import AccountStoreError, NotAllowedError, SignInError, TooManyAttemptsError
 from shared.exceptions.voice import VoiceError, VoiceUnavailableError
 from shared.exceptions.workflow import TemporalConnectionError, WorkflowExecutionError
 from shared.logger import get_logger
@@ -41,6 +42,15 @@ def http_errors(context: str):
     except ValidationError as exc:
         # the caller sent something unusable
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SignInError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except NotAllowedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except TooManyAttemptsError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except AccountStoreError as exc:
+        logger.error("accounts unavailable for %s: %s", context, exc)
+        raise HTTPException(status_code=503, detail="accounts are unavailable: the database did not answer") from exc
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ConflictError as exc:

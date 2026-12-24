@@ -56,6 +56,9 @@ package "clients" {
     embed_passages(texts)
     embed_question(text)
   }
+  class Reranker {
+    score(question, texts)
+  }
   class mailer <<module>> {
     send_email()
   }
@@ -124,7 +127,16 @@ package "database" {
     remove()
   }
   class SubmissionClaim
+  class AccountStore {
+    add(), with_password(), set_password()
+    open_session(), session_account(), close_session()
+    own_project(), own_task()
+    projects_of(), task()
+  }
+  class "users, sessions\nproject_owners, task_owners" as AT <<tables>>
 }
+AccountStore ..> engine
+AccountStore ..> AT
 ChunkStore ..> engine
 ChunkStore ..> T
 ChunkStore ..> StoredChunk

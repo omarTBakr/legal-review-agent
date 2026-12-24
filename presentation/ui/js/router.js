@@ -8,6 +8,7 @@
  *   #/projects/<id>/reviews/<task_id>      follow that review
  *   #/projects/<id>/register               every risk in the project
  *   #/projects/<id>/compare/<base>/<against>  what changed between two rounds
+ *   #/account                              your account, and signing out
  *   #/review/<task_id>                     follow a review with no project
  */
 
@@ -20,6 +21,7 @@ const ROUTES = [
   { pattern: new RegExp(`^#/projects/(${ID})/new$`), view: "new-review" },
   { pattern: new RegExp(`^#/projects/(${ID})$`), view: "project" },
   { pattern: /^#\/projects\/?$/, view: "projects" },
+  { pattern: /^#\/account$/, view: "account" },
   { pattern: new RegExp(`^#/review/(${ID})$`), view: "review" },
 ];
 

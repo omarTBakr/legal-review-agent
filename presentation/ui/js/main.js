@@ -7,11 +7,12 @@
  * build step and no dependencies: ES modules, served as they are written.
  */
 
-import { checkHealth, onUnauthorized } from "./api.js";
+import { checkHealth, fetchAccountState, fetchMe, onUnauthorized } from "./api.js";
 import { byId } from "./dom.js";
 import { parse } from "./router.js";
 import { renderRecent, clearRecent } from "./sidebar.js";
 import { initTheme } from "./theme.js";
+import { askToSignIn, showAccount, showWhoIsIn } from "./views/account.js";
 import { showNewReview } from "./views/new-review.js";
 import { showComparison } from "./views/compare.js";
 import { askForKey } from "./views/key.js";
@@ -30,6 +31,7 @@ const VIEWS = {
   compare: (route) => showComparison(route.projectId, route.base, route.against),
   register: (route) => showRegister(route.projectId),
   projects: () => showProjects(),
+  account: () => showAccount(),
 };
 
 function route() {
@@ -42,7 +44,16 @@ function route() {
   renderRecent();
 }
 
-function init() {
+/** Asked again on every 401, so an API that was down when the page loaded still gets the right form. */
+async function accountState() {
+  try {
+    return await fetchAccountState();
+  } catch {
+    return { accounts: false, first: false };
+  }
+}
+
+async function init() {
   initTheme();
 
   byId("open-form").addEventListener("submit", (event) => {
@@ -69,8 +80,24 @@ function init() {
     byId("main").focus({ preventScroll: true });
   });
 
-  // any 401, from any view, brings up the key form
-  onUnauthorized(askForKey);
+  const state = await accountState();
+
+  // any 401, from any view, brings up the form that answers it
+  onUnauthorized(async () => ((await accountState()).accounts ? askToSignIn(false) : askForKey()));
+
+  if (state.first) {
+    askToSignIn(true);
+    return;
+  }
+
+  if (state.accounts) {
+    try {
+      showWhoIsIn(await fetchMe());
+    } catch (error) {
+      // signed out: the form is up, and there is nothing to show behind it
+      if (error.status === 401) return;
+    }
+  }
 
   route();
   checkHealth();

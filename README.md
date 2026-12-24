@@ -108,7 +108,7 @@ Every setting, and the Docker setup: [docs/setup.md](docs/setup.md).
 
 - It finds risks for a lawyer to judge. It isn't legal advice.
 - A checked quote proves the passage exists, not that the risk is right.
-- There are no user accounts: one shared API key protects the service.
+- Accounts are off until you set `ACCOUNTS_ENABLED=true`. A project has one owner; it cannot be shared with a colleague yet.
 
 ## License
 

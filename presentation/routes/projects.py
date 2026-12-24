@@ -1,9 +1,10 @@
 import asyncio
 
-from fastapi import APIRouter, Body, HTTPException, Query, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 
 from business.review.compare import VERDICTS
 from business.review.report import advice_body
+from business.use_cases.accounts import remember_project, visible_projects
 from business.use_cases.projects import (
     all_projects,
     compare_reviews,
@@ -13,9 +14,11 @@ from business.use_cases.projects import (
     project_with_reviews,
     stored_review,
 )
+from presentation.auth import let_in
 from presentation.http_errors import http_errors
 from shared.config import get_setting
 from shared.enums.RiskSeverity import RiskSeverity
+from shared.schemas.account import Account
 from shared.workflow_ids import legal_workflow_id_for
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -29,6 +32,7 @@ async def create(
     name: str = Body(..., embed=True),
     description: str = Body("", embed=True),
     email: str = Body("", embed=True),
+    account: Account | None = Depends(let_in),
 ) -> dict:
     """
     Creates a project: a folder in the bucket that reviews are filed under.
@@ -41,18 +45,19 @@ async def create(
     with http_errors(f"project {name!r}"):
         # boto3 blocks; keep the event loop free
         project = await asyncio.to_thread(create_project, name, settings, description, email)
+        await remember_project(account, project.id)
 
     response.status_code = CREATED
     return project.to_dict()
 
 
 @router.get("")
-async def index() -> dict:
-    """Every project, newest first."""
+async def index(account: Account | None = Depends(let_in)) -> dict:
+    """Every project you may see, newest first."""
     settings = get_setting()
 
     with http_errors("projects"):
-        projects = await all_projects(settings)
+        projects = await all_projects(settings, await visible_projects(account))
 
     return {"projects": [project.to_dict() for project in projects], "project_count": len(projects)}
 

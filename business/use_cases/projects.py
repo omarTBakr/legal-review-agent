@@ -79,10 +79,12 @@ def create_project(name: str, settings: Settings, description: str = "", email: 
     return project
 
 
-async def all_projects(settings: Settings) -> list[Project]:
-    """Every project, newest first."""
+async def all_projects(settings: Settings, only: set[str] | None = None) -> list[Project]:
+    """Every project, or those in `only`; newest first."""
     # boto3 blocks; keep the event loop free
-    return await asyncio.to_thread(list_projects, settings)
+    projects = await asyncio.to_thread(list_projects, settings)
+
+    return projects if only is None else [project for project in projects if project.id in only]
 
 
 async def open_project(project_id: str, settings: Settings) -> Project:

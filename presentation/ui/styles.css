@@ -1678,3 +1678,35 @@ textarea {
 .panel > .severity-bar {
   margin-top: 12px;
 }
+
+/* The account page. */
+.people {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+#who .button {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a phone the top bar has room for the logo, the account and the theme. */
+@media (max-width: 560px) {
+  .brand-tag,
+  #who:not(:empty) + .api-status .status-text {
+    display: none;
+  }
+
+  #who .button {
+    max-width: 120px;
+  }
+}

@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     embedding_batch_size: int = Field(32, description="Clauses embedded per request")
     embedding_timeout_seconds: float = Field(120, description="Timeout for one embedding request")
 
+    # accounts: who may see what. Off, the API is open or behind API_KEY, as before
+    accounts_enabled: bool = Field(False, description="People sign in, and see only their own projects")
+    session_days: int = Field(7, description="How long a sign-in lasts")
+
     # a second reading of the best clauses found; docker compose --profile rerank starts it
     reranker_enabled: bool = Field(False, description="Let a cross-encoder put the found clauses in order")
     reranker_url: str = Field("http://127.0.0.1:8083", description="Where the reranker runs")
