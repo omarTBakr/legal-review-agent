@@ -54,6 +54,20 @@ def test_a_lead_in_keeps_its_list():
     assert words == f"{lead} {listed}"
 
 
+def test_a_number_past_the_end_is_looked_up_by_what_it_is_said_to_mean():
+    numbered = number_sentences(TEXT)
+
+    assert numbered.passage(9, 9, "The laws of Ruritania govern this lease and its courts decide disputes.") == (4, LAW)
+    assert numbered.passage(9, 9, "Interest runs at five percent.") is None
+
+
+def test_a_page_number_cannot_be_quoted():
+    numbered = number_sentences(f"<!-- page 1 -->\n\nPage 16 of 80\n\n<!-- page 2 -->\n\n{ROOF}")
+
+    assert numbered.passage(1, 1) == (2, ROOF)
+    assert "Page 16 of 80" in numbered.text
+
+
 def test_a_range_cannot_be_the_whole_page():
     text = "\n\n".join(
         f"Clause {number} binds the tenant to something that costs it money every single year." for number in range(40)
@@ -123,7 +137,14 @@ def pointing(first, last, description="Tenant must repair the roof."):
 
 def test_the_reply_comes_back_with_quotes_that_are_in_the_contract():
     llm = Pointing(
-        {"summary": "a lease", "key_risks": [pointing(1, 1), pointing(3, 3, "Ruritania's laws govern."), pointing(9, 9)]}
+        {
+            "summary": "a lease",
+            "key_risks": [
+                pointing(1, 1),
+                pointing(3, 3, "Ruritania's laws govern."),
+                pointing(9, 9, "Interest runs at five percent."),
+            ],
+        }
     )
 
     raw = asyncio.run(ask_for_risks(llm, get_prompt(PromptName.LEGAL_ADVICE, 7), TEXT))

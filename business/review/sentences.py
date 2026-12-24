@@ -7,6 +7,7 @@ shown to the reader is always the contract's own words.
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from business.documents.batching import PAGE_MARKER_PATTERN
@@ -23,6 +24,8 @@ MAX_SENTENCES = 15
 NEAR = 2
 POOR_FIT, GOOD_FIT, CLEARLY_BETTER = 0.3, 0.5, 0.3
 
+# "19" and "Page 16 of 80" are not sentences
+_PAGE_NUMBER = re.compile(r"\W*(?:page\s*)?\d+(?:\s*(?:of|/)\s*\d+)?\W*", re.IGNORECASE)
 _WORD = re.compile(r"[a-z]{4,}|\d+")
 # "Autoliv, Inc. (the Company)" and "A.M. Best" are not sentence ends, and a blank
 # line before a small letter is a line break inside a sentence
@@ -53,7 +56,11 @@ class Numbered:
         except (TypeError, ValueError):
             return None
         if not 1 <= first <= last <= len(self.sentences):
-            return None
+            # in a long paragraph the model may count on past the last number
+            meant = self._meant(about)
+            if meant is None:
+                return None
+            first = last = meant
 
         if first == last and about:
             first, last = self._aimed(first, about)
@@ -63,14 +70,26 @@ class Numbered:
 
         return page, words.strip()
 
-    def _aimed(self, number: int, about: str) -> tuple[int, int]:
-        """The range a single number was meant to give: itself, a neighbour, or both when it introduces a list."""
+    def _fitting(self, about: str) -> Callable[[int], float]:
+        """How much of what is said about a sentence is in it, for a sentence's number."""
         wanted = set(_WORD.findall(about.lower()))
 
         def fit(place: int) -> float:
             _, start, end = self.sentences[place - 1]
             return len(wanted & set(_WORD.findall(self.source[start:end].lower()))) / max(1, len(wanted))
 
+        return fit
+
+    def _meant(self, about: str) -> int | None:
+        """The sentence that says what `about` says, when there is one."""
+        fit = self._fitting(about)
+        best = max(range(1, len(self.sentences) + 1), key=fit, default=0)
+
+        return best if best and fit(best) >= GOOD_FIT else None
+
+    def _aimed(self, number: int, about: str) -> tuple[int, int]:
+        """The range a single number was meant to give: itself, a neighbour, or both when it introduces a list."""
+        fit = self._fitting(about)
         around = range(max(1, number - NEAR), min(len(self.sentences), number + NEAR) + 1)
         here = fit(number)
         best = max(
@@ -99,6 +118,9 @@ def number_sentences(markdown: str) -> Numbered:
         if position:
             shown.append(markers[position - 1].group(0))
         for left, right in _spans(markdown, start, end):
+            if _PAGE_NUMBER.fullmatch(markdown, left, right):
+                shown.append(markdown[left:right])
+                continue
             sentences.append((page, left, right))
             shown.append(f"[{len(sentences)}] {markdown[left:right]}")
 
